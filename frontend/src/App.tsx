@@ -51,8 +51,19 @@ const TwoLineTick = ({ x, y, payload }: any) => {
   );
 };
 
+function detectInitialLang(): Lang {
+  if (typeof navigator === "undefined") return "en";
+  const supported: Lang[] = ["pt", "en", "es", "de", "fr", "zh", "ja"];
+  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const l of langs) {
+    const code = l.toLowerCase().split("-")[0] as Lang;
+    if (supported.includes(code)) return code;
+  }
+  return "en";
+}
+
 export default function App() {
-  const [lang, setLang] = useState<Lang>("pt");
+  const [lang, setLang] = useState<Lang>(detectInitialLang);
   const t = TRANSLATIONS[lang];
   const [cityName, setCityName] = useState("Maringa, PR (BR)");
   const [cityQuery, setCityQuery] = useState("");
