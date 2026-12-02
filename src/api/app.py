@@ -45,9 +45,9 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
         return fetch_solar_forecast(lat=lat, lon=lon, days=days)
 
     os.makedirs(CACHE_DIR, exist_ok=True)
-    cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_{horizon}.parquet")
+    cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_{horizon}.pkl")
     if os.path.exists(cache_path):
-        return pd.read_parquet(cache_path)
+        return pd.read_pickle(cache_path)
 
     start_date = "2025-11-01" if horizon == "months" else "2025-01-01"
     end_date = "2025-11-30" if horizon == "months" else "2025-12-31"
@@ -68,7 +68,7 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
         "temp_c": np.nan_to_num(hourly["temperature_2m"], nan=25.0),
         "precip_prob": np.where(precip > 3.0, 85.0, 10.0)
     })
-    df.to_parquet(cache_path, index=False)
+    df.to_pickle(cache_path)
     return df
 
 @app.post("/api/simulate")
