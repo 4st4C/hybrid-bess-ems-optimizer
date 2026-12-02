@@ -13,10 +13,10 @@ from src.connectors.weather import fetch_solar_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
-app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.4.0")
+app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="4.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-MONTH_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 CACHE_DIR = "data/cache"
 
 class MotorItem(BaseModel):
@@ -28,8 +28,10 @@ class MotorItem(BaseModel):
 class SimulationRequest(BaseModel):
     lat: float = -23.4205
     lon: float = -51.9333
+    city_name: str = "Maringa, PR (BR)"
     horizon: Literal["days", "weeks", "months", "years"] = "days"
-    tariff_mode: Literal["tou_br", "spot_eu"] = "tou_br"
+    tariff_mode: Literal["tou_br", "spot_eu", "tou_us_ca", "tou_cn", "tou_jp", "tou_au"] = "tou_br"
+    currency_symbol: str = "R$"
     load_profile: Literal["residential", "commercial", "industrial"] = "residential"
     pv_kwp: float = 8.0
     bat_cap_kwh: float = 15.36
@@ -37,18 +39,17 @@ class SimulationRequest(BaseModel):
     contracted_demand_kw: float = 4.5
     peak_tariff: float = 1.45
     offpeak_tariff: float = 0.55
+    sell_tariff: float = 0.35
     motors: List[MotorItem] = []
 
 def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFrame:
     if horizon in ("days", "weeks"):
         days = 3 if horizon == "days" else 14
         return fetch_solar_forecast(lat=lat, lon=lon, days=days)
-
     os.makedirs(CACHE_DIR, exist_ok=True)
     cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_{horizon}.pkl")
     if os.path.exists(cache_path):
         return pd.read_pickle(cache_path)
-
     start_date = "2025-11-01" if horizon == "months" else "2025-01-01"
     end_date = "2025-11-30" if horizon == "months" else "2025-12-31"
     url = "https://archive-api.open-meteo.com/v1/archive"
@@ -87,12 +88,30 @@ def run_simulation(req: SimulationRequest):
     )
     if req.tariff_mode == "spot_eu":
         buy_price, sell_price, spot_eur = fetch_european_spot_prices(df["timestamp"])
+    elif req.tariff_mode == "tou_us_ca":
+        buy_price = np.where((hours >= 16) & (hours <= 21), req.peak_tariff, req.offpeak_tariff)
+        sell_price = np.where((hours >= 10) & (hours <= 15), req.sell_tariff * 0.35, req.sell_tariff)
+        spot_eur = np.round(buy_price * 1000.0, 1)
+    elif req.tariff_mode == "tou_cn":
+        mid_price = (req.peak_tariff + req.offpeak_tariff) * 0.5
+        buy_price = np.where(((hours >= 8) & (hours <= 11)) | ((hours >= 18) & (hours <= 22)), req.peak_tariff,
+                    np.where((hours >= 7) & (hours < 23), mid_price, req.offpeak_tariff))
+        sell_price = np.full(T, req.sell_tariff)
+        spot_eur = np.round(buy_price * 1000.0, 1)
+    elif req.tariff_mode == "tou_jp":
+        buy_price = np.where((hours >= 7) & (hours < 23), req.peak_tariff, req.offpeak_tariff)
+        sell_price = np.full(T, req.sell_tariff)
+        spot_eur = np.round(buy_price * 1000.0, 1)
+    elif req.tariff_mode == "tou_au":
+        buy_price = np.where((hours >= 17) & (hours <= 21), req.peak_tariff,
+                    np.where((hours >= 10) & (hours <= 15), req.offpeak_tariff * 0.45, req.offpeak_tariff))
+        sell_price = np.full(T, req.sell_tariff)
+        spot_eur = np.round(buy_price * 1000.0, 1)
     else:
         buy_price = np.where((hours >= 18) & (hours <= 21), req.peak_tariff, req.offpeak_tariff)
-        sell_price = np.full(T, 0.35)
+        sell_price = np.full(T, req.sell_tariff)
         spot_eur = np.round((buy_price / 6.10) * 1000.0, 1)
 
-    # Resolve todo o horizonte em uma única chamada matricial esparsa no HiGHS (< 150ms mesmo para 8760h)
     res = optimize_bess_dispatch(
         pv_kw, load_kw, buy_price, sell_price, storm_alert,
         req.bat_cap_kwh, req.inverter_kva,
@@ -115,15 +134,15 @@ def run_simulation(req: SimulationRequest):
 
     if req.horizon in ("days", "weeks"):
         unit = "kW"
-        source_mode = "Previsão Futura (Open-Meteo)" if req.horizon == "days" else "Previsão Futura 14d (Open-Meteo)"
+        source_mode = "Open-Meteo Forecast (72h)" if req.horizon == "days" else "Open-Meteo Forecast (14d)"
         axis_labels = [
             f"{ts.day:02d}/{ts.month:02d}\n{ts.hour:02d}h" if req.horizon == "days"
-            else f"{ts.day:02d} {MONTH_PT[ts.month-1]}\n{ts.hour:02d}h"
+            else f"{ts.day:02d} {MONTH_EN[ts.month-1]}\n{ts.hour:02d}h"
             for ts in res["timestamp"]
         ]
         tip_labels = [
-            f"{ts.day:02d} {MONTH_PT[ts.month-1]} • {ts.hour:02d}:00 | T_cel: {tc:.1f}°C | Spot: {sp:.1f} EUR/MWh"
-            for ts, tc, sp in zip(res["timestamp"], res["cell_temp"], res["spot_eur"])
+            f"{ts.day:02d} {MONTH_EN[ts.month-1]} • {ts.hour:02d}:00 | T_cel: {tc:.1f}°C | Price: {bp:.3f} {req.currency_symbol}/kWh"
+            for ts, tc, bp in zip(res["timestamp"], res["cell_temp"], buy_price)
         ]
         chart_df = pd.DataFrame({
             "label": axis_labels, "tooltip_label": tip_labels,
@@ -132,9 +151,9 @@ def run_simulation(req: SimulationRequest):
             "curtail": np.round(res["p_curtail_kw"], 2), "soc": np.round(res["soc_kwh"], 2),
         })
     elif req.horizon == "months":
-        unit = "kWh/dia"
-        source_mode = "Backtesting Histórico • Nov/2025 (Open-Meteo Archive)"
-        res["day_key"] = [f"{ts.day:02d}\n{MONTH_PT[ts.month-1]}" for ts in res["timestamp"]]
+        unit = "kWh/d"
+        source_mode = "Historical Backtest • Nov/2025"
+        res["day_key"] = [f"{ts.day:02d}\n{MONTH_EN[ts.month-1]}" for ts in res["timestamp"]]
         grp = res.groupby("day_key", sort=False).agg(
             pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
             grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
@@ -142,25 +161,31 @@ def run_simulation(req: SimulationRequest):
         chart_df = grp.rename(columns={"day_key": "label"}).round(2)
         chart_df["tooltip_label"] = [lbl.replace("\n", " ") + " 2025" for lbl in chart_df["label"]]
     else:
-        unit = "kWh/mês"
-        source_mode = "Backtesting Histórico • Ano Base 2025 (8.760h)"
+        unit = "kWh/m"
+        source_mode = "Historical Backtest • Full Year 2025 (8,760h)"
         res["month_num"] = res["timestamp"].dt.month
         grp = res.groupby("month_num", sort=True).agg(
             pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
             grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
         ).reset_index()
-        grp["label"] = [f"{MONTH_PT[m - 1]}\n2025" for m in grp["month_num"]]
-        grp["tooltip_label"] = [f"{MONTH_PT[m - 1]} / 2025" for m in grp["month_num"]]
+        grp["label"] = [f"{MONTH_EN[m - 1]}\n2025" for m in grp["month_num"]]
+        grp["tooltip_label"] = [f"{MONTH_EN[m - 1]} / 2025" for m in grp["month_num"]]
         chart_df = grp[["label", "tooltip_label", "pv", "load", "discharge", "grid_import", "curtail", "soc"]].round(1)
 
-    horizon_labels = {"days": "3 Dias (72h)", "weeks": "2 Semanas (14d)", "months": "1 Mês (30d)", "years": "1 Ano (365d)"}
-    market_label = "Mercado Spot EPEX/SMARD (DE-LU)" if req.tariff_mode == "spot_eu" else "Tarifação ToU (Brasil)"
+    market_names = {
+        "spot_eu": "EU • EPEX / SMARD Spot (DE-LU)",
+        "tou_br": "BR • Tarifa Branca (ToU)",
+        "tou_us_ca": "US-CA • CAISO / NEM 3.0",
+        "tou_cn": "CN • State Grid C&I ToU",
+        "tou_jp": "JP • TEPCO / METI ToU",
+        "tou_au": "AU • NEM Solar Sponge"
+    }
     return {
         "physics_check": physics,
         "meta": {
-            "horizon_label": horizon_labels[req.horizon],
-            "source_mode": f"{source_mode} • {market_label}",
-            "currency": "€" if req.tariff_mode == "spot_eu" else "R$",
+            "city_name": req.city_name,
+            "source_mode": f"{req.city_name} • {source_mode} • {market_names[req.tariff_mode]}",
+            "currency": req.currency_symbol,
             "unit": unit,
             "curtailed_kwh": round(curtailed_kwh, 2),
             "negative_price_hours": neg_hours,
