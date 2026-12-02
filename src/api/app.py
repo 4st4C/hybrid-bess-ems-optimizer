@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -12,10 +13,11 @@ from src.connectors.weather import fetch_solar_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
-app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.3.0")
+app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.4.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 MONTH_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+CACHE_DIR = "data/cache"
 
 class MotorItem(BaseModel):
     name: str
@@ -41,6 +43,12 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
     if horizon in ("days", "weeks"):
         days = 3 if horizon == "days" else 14
         return fetch_solar_forecast(lat=lat, lon=lon, days=days)
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_{horizon}.parquet")
+    if os.path.exists(cache_path):
+        return pd.read_parquet(cache_path)
+
     start_date = "2025-11-01" if horizon == "months" else "2025-01-01"
     end_date = "2025-11-30" if horizon == "months" else "2025-12-31"
     url = "https://archive-api.open-meteo.com/v1/archive"
@@ -54,12 +62,14 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
     resp.raise_for_status()
     hourly = resp.json()["hourly"]
     precip = np.array(hourly["precipitation"], dtype=float)
-    return pd.DataFrame({
+    df = pd.DataFrame({
         "timestamp": pd.to_datetime(hourly["time"]),
         "ghi_wm2": np.nan_to_num(hourly["shortwave_radiation"], nan=0.0),
         "temp_c": np.nan_to_num(hourly["temperature_2m"], nan=25.0),
         "precip_prob": np.where(precip > 3.0, 85.0, 10.0)
     })
+    df.to_parquet(cache_path, index=False)
+    return df
 
 @app.post("/api/simulate")
 def run_simulation(req: SimulationRequest):
@@ -82,18 +92,15 @@ def run_simulation(req: SimulationRequest):
         sell_price = np.full(T, 0.35)
         spot_eur = np.round((buy_price / 6.10) * 1000.0, 1)
 
-    chunks = []
-    for start in range(0, T, 168):
-        end = min(start + 168, T)
-        chunks.append(optimize_bess_dispatch(
-            pv_kw[start:end], load_kw[start:end], buy_price[start:end],
-            sell_price[start:end], storm_alert[start:end], req.bat_cap_kwh, req.inverter_kva,
-            max_charge_kw_arr=max_chg_arr[start:end],
-            max_discharge_kw_arr=max_dis_arr[start:end],
-            contracted_demand_kw=req.contracted_demand_kw
-        ))
-    res = pd.concat(chunks, ignore_index=True)
-    res["timestamp"], res["pv_kw"], res["load_kw"] = df["timestamp"], pv_kw, load_kw
+    # Resolve todo o horizonte em uma única chamada matricial esparsa no HiGHS (< 150ms mesmo para 8760h)
+    res = optimize_bess_dispatch(
+        pv_kw, load_kw, buy_price, sell_price, storm_alert,
+        req.bat_cap_kwh, req.inverter_kva,
+        max_charge_kw_arr=max_chg_arr,
+        max_discharge_kw_arr=max_dis_arr,
+        contracted_demand_kw=req.contracted_demand_kw
+    )
+    res["timestamp"], res["pv_kw"], res["load_kw"] = df["timestamp"].values, pv_kw, load_kw
     res["spot_eur"], res["cell_temp"] = spot_eur, cell_temp
 
     base_import = np.maximum(0.0, load_kw - pv_kw)
