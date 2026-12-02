@@ -106,31 +106,31 @@ export default function App() {
 
   const applyPreset = (region: "br" | "us" | "eu" | "cn" | "jp" | "au") => {
     if (region === "br") {
-      setCityName("Maringa, PR (BR)"); setLat(-23.4205); setLon(-51.9333); setTiltDeg(23);
+      setCityName(t.c_br); setLat(-23.4205); setLon(-51.9333); setTiltDeg(23);
       setTariffMode("tou_br"); setCurrencySymbol("R$"); setLoadProfile("residential");
       setPvKwp(8.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
       setPeakTariff(1.45); setOffpeakTariff(0.55); setSellTariff(0.35);
     } else if (region === "us") {
-      setCityName("Los Angeles, CA (US)"); setLat(34.0522); setLon(-118.2437); setTiltDeg(34);
+      setCityName(t.c_us); setLat(34.0522); setLon(-118.2437); setTiltDeg(34);
       setTariffMode("tou_us_ca"); setCurrencySymbol("US$"); setLoadProfile("residential");
       setPvKwp(12.0); setBatKwh(20.48); setInvKva(12.0); setContractedDemand(5.5);
       setPeakTariff(0.56); setOffpeakTariff(0.19); setSellTariff(0.07);
     } else if (region === "eu") {
-      setCityName("Berlin (DE)"); setLat(52.52); setLon(13.405); setTiltDeg(40);
+      setCityName(t.c_eu); setLat(52.52); setLon(13.405); setTiltDeg(40);
       setTariffMode("spot_eu"); setCurrencySymbol("€"); setLoadProfile("residential");
       setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
     } else if (region === "cn") {
-      setCityName("Shanghai (CN)"); setLat(31.2304); setLon(121.4737); setTiltDeg(31);
+      setCityName(t.c_cn); setLat(31.2304); setLon(121.4737); setTiltDeg(31);
       setTariffMode("tou_cn"); setCurrencySymbol("CN¥"); setLoadProfile("commercial");
       setPvKwp(25.0); setBatKwh(40.96); setInvKva(25.0); setContractedDemand(8.5);
       setPeakTariff(1.18); setOffpeakTariff(0.31); setSellTariff(0.38);
     } else if (region === "jp") {
-      setCityName("Tokyo (JP)"); setLat(35.6762); setLon(139.6503); setTiltDeg(35);
+      setCityName(t.c_jp); setLat(35.6762); setLon(139.6503); setTiltDeg(35);
       setTariffMode("tou_jp"); setCurrencySymbol("JP¥"); setLoadProfile("industrial");
       setPvKwp(20.0); setBatKwh(30.72); setInvKva(20.0); setContractedDemand(8.0);
       setPeakTariff(42.0); setOffpeakTariff(17.5); setSellTariff(10.0);
     } else if (region === "au") {
-      setCityName("Sydney, NSW (AU)"); setLat(-33.8688); setLon(151.2093); setTiltDeg(34);
+      setCityName(t.c_au); setLat(-33.8688); setLon(151.2093); setTiltDeg(34);
       setTariffMode("tou_au"); setCurrencySymbol("A$"); setLoadProfile("residential");
       setPvKwp(10.0); setBatKwh(15.36); setInvKva(10.0); setContractedDemand(5.0);
       setPeakTariff(0.54); setOffpeakTariff(0.18); setSellTariff(0.07);
