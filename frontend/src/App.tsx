@@ -5,13 +5,15 @@ import "./App.css";
 
 interface Motor { name: string; rated_power_kw: number; power_factor: number; starting_method: string; }
 type Horizon = "days" | "weeks" | "months" | "years";
-type SeriesKey = "pv" | "load" | "discharge" | "grid_import";
+type TariffMode = "tou_br" | "spot_eu";
+type SeriesKey = "pv" | "load" | "discharge" | "grid_import" | "curtail";
 
 const SERIES_META: { key: SeriesKey; label: string; color: string }[] = [
   { key: "pv", label: "Solar FV", color: "#fbbf24" },
   { key: "load", label: "Carga", color: "#f87171" },
   { key: "discharge", label: "Descarga BESS", color: "#34d399" },
-  { key: "grid_import", label: "Compra Rede", color: "#60a5fa" }
+  { key: "grid_import", label: "Compra Rede", color: "#60a5fa" },
+  { key: "curtail", label: "Curtailment FV", color: "#c084fc" }
 ];
 
 function AnimatedNumber({
@@ -41,7 +43,6 @@ function AnimatedNumber({
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
-      // Ease-out cubic para desacelerar suavemente ao chegar no valor final
       const eased = 1 - Math.pow(1 - progress, 3);
       const current = startVal + (endVal - startVal) * eased;
       setDisplay(current);
@@ -94,6 +95,7 @@ export default function App() {
   const [lat, setLat] = useState(-23.4205);
   const [lon, setLon] = useState(-51.9333);
   const [horizon, setHorizon] = useState<Horizon>("days");
+  const [tariffMode, setTariffMode] = useState<TariffMode>("tou_br");
   const [pvKwp, setPvKwp] = useState(8.0);
   const [batKwh, setBatKwh] = useState(15.36);
   const [invKva, setInvKva] = useState(12.0);
@@ -102,30 +104,51 @@ export default function App() {
   const [motors, setMotors] = useState<Motor[]>([
     { name: "Bomba Hidraulica", rated_power_kw: 2.2, power_factor: 0.82, starting_method: "soft_starter" }
   ]);
-  const [visible, setVisible] = useState<Record<SeriesKey, boolean>>({ pv: true, load: true, discharge: true, grid_import: true });
+  const [visible, setVisible] = useState<Record<SeriesKey, boolean>>({
+    pv: true, load: true, discharge: true, grid_import: true, curtail: true
+  });
   const [chartType, setChartType] = useState<"line" | "bar">("line");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
   const handleCity = (c: string) => {
     setCity(c);
-    if (c === "mga") { setLat(-23.4205); setLon(-51.9333); }
-    else { setLat(47.3769); setLon(8.5417); }
+    if (c === "mga") {
+      setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
+    } else {
+      setLat(47.3769); setLon(8.5417); setTariffMode("spot_eu");
+    }
   };
 
-  const applyPreset = (type: "res" | "com" | "surge") => {
-    if (type === "res") { setPvKwp(6.0); setBatKwh(10.24); setInvKva(6.0); setMotors([{ name: "Bomba Piscina", rated_power_kw: 1.1, power_factor: 0.85, starting_method: "soft_starter" }]); }
-    if (type === "com") { setPvKwp(15.0); setBatKwh(30.72); setInvKva(15.0); setMotors([{ name: "Compressor Camara", rated_power_kw: 3.7, power_factor: 0.82, starting_method: "frequency_inverter" }]); }
-    if (type === "surge") { setPvKwp(8.0); setBatKwh(15.36); setInvKva(6.0); setMotors([{ name: "Bomba Poco 3CV", rated_power_kw: 2.2, power_factor: 0.80, starting_method: "direct" }]); }
+  const applyPreset = (type: "res" | "epex" | "surge") => {
+    if (type === "res") {
+      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
+      setPvKwp(6.0); setBatKwh(10.24); setInvKva(6.0);
+      setMotors([{ name: "Bomba Piscina", rated_power_kw: 1.1, power_factor: 0.85, starting_method: "soft_starter" }]);
+    }
+    if (type === "epex") {
+      setCity("zrh"); setLat(47.3769); setLon(8.5417); setTariffMode("spot_eu");
+      setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0);
+      setMotors([{ name: "Bomba Calor (Heat Pump)", rated_power_kw: 3.0, power_factor: 0.90, starting_method: "frequency_inverter" }]);
+    }
+    if (type === "surge") {
+      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
+      setPvKwp(8.0); setBatKwh(15.36); setInvKva(6.0);
+      setMotors([{ name: "Bomba Poco 3CV", rated_power_kw: 2.2, power_factor: 0.80, starting_method: "direct" }]);
+    }
   };
 
-  const simulate = async (targetHorizon: Horizon = horizon) => {
+  const simulate = async (targetHorizon: Horizon = horizon, targetTariff: TariffMode = tariffMode) => {
     setLoading(true);
     try {
       const res = await fetch("http://localhost:8000/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lat, lon, horizon: targetHorizon, pv_kwp: pvKwp, bat_cap_kwh: batKwh, inverter_kva: invKva, peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, motors })
+        body: JSON.stringify({
+          lat, lon, horizon: targetHorizon, tariff_mode: targetTariff,
+          pv_kwp: pvKwp, bat_cap_kwh: batKwh, inverter_kva: invKva,
+          peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, motors
+        })
       });
       setData(await res.json());
     } catch {
@@ -134,16 +157,18 @@ export default function App() {
     setLoading(false);
   };
 
-  useEffect(() => { simulate("days"); }, []);
+  useEffect(() => { simulate("days", "tou_br"); }, []);
 
   const changeHorizon = (h: Horizon) => {
     setHorizon(h);
-    simulate(h);
+    simulate(h, tariffMode);
   };
 
   const toggleSeries = (k: SeriesKey) => setVisible(prev => ({ ...prev, [k]: !prev[k] }));
-  const isolateSeries = (k: SeriesKey) => setVisible({ pv: k === "pv", load: k === "load", discharge: k === "discharge", grid_import: k === "grid_import" });
-  const resetSeries = () => setVisible({ pv: true, load: true, discharge: true, grid_import: true });
+  const isolateSeries = (k: SeriesKey) => setVisible({
+    pv: k === "pv", load: k === "load", discharge: k === "discharge", grid_import: k === "grid_import", curtail: k === "curtail"
+  });
+  const resetSeries = () => setVisible({ pv: true, load: true, discharge: true, grid_import: true, curtail: true });
   const isIsolated = Object.values(visible).filter(Boolean).length === 1;
 
   const xAxisProps = {
@@ -169,14 +194,14 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <h1><Zap size={20} /> Hybrid BESS EMS</h1>
-          <span className="badge">MILP v2.3</span>
+          <span className="badge">MILP v3.0</span>
         </div>
 
         <div>
           <div className="section-title">Cenarios Rapidos</div>
           <div className="presets">
-            <button className="preset-btn" onClick={() => applyPreset("res")}>Residencial</button>
-            <button className="preset-btn" onClick={() => applyPreset("com")}>Comercial</button>
+            <button className="preset-btn" onClick={() => applyPreset("res")}>Brasil ToU</button>
+            <button className="preset-btn" onClick={() => applyPreset("epex")}>EPEX Europa</button>
             <button className="preset-btn" onClick={() => applyPreset("surge")}>Surto DOL</button>
           </div>
         </div>
@@ -198,11 +223,24 @@ export default function App() {
         </div>
 
         <div>
-          <div className="section-title">Tarifacao ToU (R$/kWh)</div>
-          <div className="grid-2">
-            <div className="field"><label>Ponta (18h-21h)</label><input type="number" step="0.05" value={peakTariff} onChange={e => setPeakTariff(+e.target.value)} /></div>
-            <div className="field"><label>Fora Ponta</label><input type="number" step="0.05" value={offpeakTariff} onChange={e => setOffpeakTariff(+e.target.value)} /></div>
+          <div className="section-title">Modelo Tarifario</div>
+          <div className="field">
+            <label>Regime de Precos</label>
+            <select value={tariffMode} onChange={e => setTariffMode(e.target.value as TariffMode)}>
+              <option value="tou_br">Tarifa Branca / ToU (Brasil)</option>
+              <option value="spot_eu">Mercado Spot EPEX / SMARD (Europa)</option>
+            </select>
           </div>
+          {tariffMode === "tou_br" ? (
+            <div className="grid-2">
+              <div className="field"><label>Ponta (18h-21h)</label><input type="number" step="0.05" value={peakTariff} onChange={e => setPeakTariff(+e.target.value)} /></div>
+              <div className="field"><label>Fora Ponta</label><input type="number" step="0.05" value={offpeakTariff} onChange={e => setOffpeakTariff(+e.target.value)} /></div>
+            </div>
+          ) : (
+            <div className="kpi-sub" style={{ background: "#161f32", padding: "8px 10px", borderRadius: 7, border: "1px solid #263248", color: "#cbd5e1" }}>
+              Precos horarios reais Day-Ahead (DE-LU) via SMARD com protecao contra precos negativos.
+            </div>
+          )}
         </div>
 
         <div>
@@ -229,7 +267,7 @@ export default function App() {
           ))}
         </div>
 
-        <button className="btn-primary" onClick={() => simulate(horizon)} disabled={loading}>
+        <button className="btn-primary" onClick={() => simulate(horizon, tariffMode)} disabled={loading}>
           {loading ? <Loader2 size={16} className="spin" /> : <Play size={16} />}
           {loading ? "Otimizando MILP..." : "Executar Simulacao"}
         </button>
@@ -243,7 +281,7 @@ export default function App() {
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
               <span className={`smooth-block ${loading ? "updating" : ""}`}>
                 {loading
-                  ? "Recalculando despacho MILP e serie meteorologica..."
+                  ? "Recalculando despacho MILP, precos spot e serie meteorologica..."
                   : data?.meta
                   ? `${data.meta.horizon_label} • ${data.meta.source_mode}`
                   : "Inicializando simulacao..."}
@@ -275,7 +313,9 @@ export default function App() {
                 <div className="kpi-val ok">
                   <AnimatedNumber value={data.kpis.cost_with_ems} prefix="R$ " />
                 </div>
-                <div className="kpi-sub">Despacho MILP otimizado</div>
+                <div className="kpi-sub">
+                  Curtailment: <AnimatedNumber value={data.meta.curtailed_kwh} suffix=" kWh" decimals={1} /> ({data.meta.negative_price_hours}h spot &lt; 0)
+                </div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">Economia Liquida</div>
