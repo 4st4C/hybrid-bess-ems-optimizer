@@ -96,6 +96,7 @@ export default function App() {
   const [lat, setLat] = useState(-23.4205);
   const [lon, setLon] = useState(-51.9333);
   const [horizon, setHorizon] = useState<Horizon>("days");
+  const [activeHorizon, setActiveHorizon] = useState<Horizon>("days");
   const [tariffMode, setTariffMode] = useState<TariffMode>("tou_br");
   const [loadProfile, setLoadProfile] = useState<LoadProfile>("residential");
   const [pvKwp, setPvKwp] = useState(8.0);
@@ -142,6 +143,7 @@ export default function App() {
   };
 
   const simulate = async (targetHorizon: Horizon = horizon, targetTariff: TariffMode = tariffMode) => {
+    if (loading) return;
     setLoading(true);
     try {
       const res = await fetch("http://localhost:8000/api/simulate", {
@@ -154,7 +156,9 @@ export default function App() {
           peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, motors
         })
       });
-      setData(await res.json());
+      const json = await res.json();
+      setData(json);
+      setActiveHorizon(targetHorizon);
     } catch {
       alert("Erro ao conectar na API (verifique se uvicorn esta rodando na porta 8000)");
     }
@@ -200,8 +204,8 @@ export default function App() {
     tickLine: { stroke: "#334155" },
     axisLine: { stroke: "#334155" },
     height: 44,
-    interval: horizon === "years" ? 0 : ("preserveStartEnd" as const),
-    minTickGap: horizon === "years" ? 8 : horizon === "days" ? 18 : 44
+    interval: activeHorizon === "years" ? 0 : ("preserveStartEnd" as const),
+    minTickGap: activeHorizon === "years" ? 8 : activeHorizon === "days" ? 18 : 44
   };
 
   const tooltipProps = {
@@ -224,9 +228,9 @@ export default function App() {
         <div>
           <div className="section-title">Cenarios Rapidos</div>
           <div className="presets">
-            <button className="preset-btn" onClick={() => applyPreset("res")}>Brasil ToU</button>
-            <button className="preset-btn" onClick={() => applyPreset("epex")}>EPEX Europa</button>
-            <button className="preset-btn" onClick={() => applyPreset("ci")}>Comercial C&I</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("res")}>Brasil ToU</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("epex")}>EPEX Europa</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("ci")}>Comercial C&I</button>
           </div>
         </div>
 
@@ -325,12 +329,12 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
-            <button className="btn-icon" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={exportCsv} disabled={!data}>
+            <button className="btn-icon" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={exportCsv} disabled={!data || loading}>
               <Download size={14} /> Exportar CSV
             </button>
             <div className="segmented">
               {(["days", "weeks", "months", "years"] as Horizon[]).map(h => (
-                <button key={h} className={`seg-btn ${horizon === h ? "active" : ""}`} onClick={() => changeHorizon(h)}>
+                <button key={h} disabled={loading} className={`seg-btn ${horizon === h ? "active" : ""}`} onClick={() => changeHorizon(h)}>
                   {h === "days" ? "Dias (3d)" : h === "weeks" ? "Semanas (14d)" : h === "months" ? "Meses (30d)" : "Anos (365d)"}
                 </button>
               ))}
@@ -378,7 +382,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="card">
+            <div className={`card smooth-block ${loading ? "updating" : ""}`}>
               <div className="chart-header">
                 <div>
                   <div className="chart-title">Fluxo Energetico ({data.meta.unit})</div>
@@ -416,7 +420,7 @@ export default function App() {
                     <YAxis stroke="#64748b" tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_META.map(s => visible[s.key] && (
-                      <Line key={s.key} type="monotone" dataKey={s.key} name={`${s.label} (${data.meta.unit})`} stroke={s.color} dot={horizon === "years"} strokeWidth={2.2} animationDuration={600} />
+                      <Line key={s.key} type="monotone" dataKey={s.key} name={`${s.label} (${data.meta.unit})`} stroke={s.color} dot={activeHorizon === "years"} strokeWidth={2.2} animationDuration={600} />
                     ))}
                   </LineChart>
                 ) : (

@@ -292,9 +292,14 @@ input:focus, select:focus {
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
 }
 
-.seg-btn:hover:not(.active) {
+.seg-btn:hover:not(.active):not(:disabled) {
   color: #f8fafc;
   background: #1e293b;
+}
+.seg-btn:disabled, .preset-btn:disabled, .btn-icon:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .kpis {
