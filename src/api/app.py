@@ -176,6 +176,7 @@ def run_simulation(req: SimulationRequest):
         "meta": {
             "horizon_label": horizon_labels[req.horizon],
             "source_mode": f"{source_mode} • {market_label}",
+            "currency": "€" if req.tariff_mode == "spot_eu" else "R$",
             "unit": unit,
             "curtailed_kwh": round(curtailed_kwh, 2),
             "negative_price_hours": neg_hours

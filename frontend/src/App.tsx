@@ -99,6 +99,7 @@ export default function App() {
   const [pvKwp, setPvKwp] = useState(8.0);
   const [batKwh, setBatKwh] = useState(15.36);
   const [invKva, setInvKva] = useState(12.0);
+  const [contractedDemand, setContractedDemand] = useState(4.5);
   const [peakTariff, setPeakTariff] = useState(1.45);
   const [offpeakTariff, setOffpeakTariff] = useState(0.55);
   const [motors, setMotors] = useState<Motor[]>([
@@ -123,17 +124,17 @@ export default function App() {
   const applyPreset = (type: "res" | "epex" | "surge") => {
     if (type === "res") {
       setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
-      setPvKwp(6.0); setBatKwh(10.24); setInvKva(6.0);
+      setPvKwp(6.0); setBatKwh(10.24); setInvKva(6.0); setContractedDemand(4.5);
       setMotors([{ name: "Bomba Piscina", rated_power_kw: 1.1, power_factor: 0.85, starting_method: "soft_starter" }]);
     }
     if (type === "epex") {
       setCity("zrh"); setLat(47.3769); setLon(8.5417); setTariffMode("spot_eu");
-      setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0);
+      setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
       setMotors([{ name: "Bomba Calor (Heat Pump)", rated_power_kw: 3.0, power_factor: 0.90, starting_method: "frequency_inverter" }]);
     }
     if (type === "surge") {
       setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
-      setPvKwp(8.0); setBatKwh(15.36); setInvKva(6.0);
+      setPvKwp(8.0); setBatKwh(15.36); setInvKva(6.0); setContractedDemand(4.5);
       setMotors([{ name: "Bomba Poco 3CV", rated_power_kw: 2.2, power_factor: 0.80, starting_method: "direct" }]);
     }
   };
@@ -147,6 +148,7 @@ export default function App() {
         body: JSON.stringify({
           lat, lon, horizon: targetHorizon, tariff_mode: targetTariff,
           pv_kwp: pvKwp, bat_cap_kwh: batKwh, inverter_kva: invKva,
+          contracted_demand_kw: contractedDemand,
           peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, motors
         })
       });
@@ -187,6 +189,8 @@ export default function App() {
     labelFormatter: (_: any, payload: any) => payload?.[0]?.payload?.tooltip_label || ""
   };
 
+  const currency = data?.meta?.currency || "R$";
+
   return (
     <div className="layout">
       <div className={`top-loader ${loading ? "active" : ""}`} />
@@ -194,7 +198,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <h1><Zap size={20} /> Hybrid BESS EMS</h1>
-          <span className="badge">MILP v3.0</span>
+          <span className="badge">MILP v3.2</span>
         </div>
 
         <div>
@@ -219,7 +223,10 @@ export default function App() {
             <div className="field"><label>Solar FV (kWp)</label><input type="number" step="0.5" value={pvKwp} onChange={e => setPvKwp(+e.target.value)} /></div>
             <div className="field"><label>Inversor (kVA)</label><input type="number" step="1" value={invKva} onChange={e => setInvKva(+e.target.value)} /></div>
           </div>
-          <div className="field"><label>Capacidade BESS (kWh)</label><input type="number" step="1.28" value={batKwh} onChange={e => setBatKwh(+e.target.value)} /></div>
+          <div className="grid-2">
+            <div className="field"><label>BESS (kWh)</label><input type="number" step="1.28" value={batKwh} onChange={e => setBatKwh(+e.target.value)} /></div>
+            <div className="field"><label>Teto Rede (kW)</label><input type="number" step="0.5" value={contractedDemand} onChange={e => setContractedDemand(+e.target.value)} /></div>
+          </div>
         </div>
 
         <div>
@@ -238,7 +245,7 @@ export default function App() {
             </div>
           ) : (
             <div className="kpi-sub" style={{ background: "#161f32", padding: "8px 10px", borderRadius: 7, border: "1px solid #263248", color: "#cbd5e1" }}>
-              Precos horarios reais Day-Ahead (DE-LU) via SMARD com protecao contra precos negativos.
+              Precos horarios reais Day-Ahead (DE-LU) via SMARD em EUR/kWh com protecao contra precos negativos.
             </div>
           )}
         </div>
@@ -281,7 +288,7 @@ export default function App() {
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
               <span className={`smooth-block ${loading ? "updating" : ""}`}>
                 {loading
-                  ? "Recalculando despacho MILP, precos spot e serie meteorologica..."
+                  ? "Recalculando despacho MILP, derating termico BMS e serie meteorologica..."
                   : data?.meta
                   ? `${data.meta.horizon_label} • ${data.meta.source_mode}`
                   : "Inicializando simulacao..."}
@@ -304,14 +311,14 @@ export default function App() {
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">Custo Sem BESS</div>
                 <div className="kpi-val">
-                  <AnimatedNumber value={data.kpis.cost_without_bess} prefix="R$ " />
+                  <AnimatedNumber value={data.kpis.cost_without_bess} prefix={`${currency} `} />
                 </div>
                 <div className="kpi-sub">Referencia {data.meta.horizon_label}</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">Custo Com EMS</div>
                 <div className="kpi-val ok">
-                  <AnimatedNumber value={data.kpis.cost_with_ems} prefix="R$ " />
+                  <AnimatedNumber value={data.kpis.cost_with_ems} prefix={`${currency} `} />
                 </div>
                 <div className="kpi-sub">
                   Curtailment: <AnimatedNumber value={data.meta.curtailed_kwh} suffix=" kWh" decimals={1} /> ({data.meta.negative_price_hours}h spot &lt; 0)
@@ -320,7 +327,7 @@ export default function App() {
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">Economia Liquida</div>
                 <div className="kpi-val ok">
-                  <AnimatedNumber value={data.kpis.savings} prefix="R$ " />
+                  <AnimatedNumber value={data.kpis.savings} prefix={`${currency} `} />
                 </div>
                 <div className="kpi-sub">
                   Reducao de <AnimatedNumber value={data.kpis.savings_pct} suffix="%" decimals={1} /> na fatura
@@ -342,7 +349,9 @@ export default function App() {
               <div className="chart-header">
                 <div>
                   <div className="chart-title">Fluxo Energetico ({data.meta.unit})</div>
-                  <div className="kpi-sub">Clique no nome para alternar ou em Isolar para analisar uma serie individualmente</div>
+                  <div className="kpi-sub">
+                    BMS Carga Media: <strong>{data.meta.avg_bms_chg_kw} / {data.meta.nom_bms_chg_kw} kW</strong> (derating termico) • Pico Rede: <strong>{data.meta.peak_grid_kw} kW</strong>
+                  </div>
                 </div>
 
                 <div className="series-bar">
