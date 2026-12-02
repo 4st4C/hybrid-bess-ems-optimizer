@@ -13,7 +13,7 @@ from src.connectors.weather import fetch_solar_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
-app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="4.1.0")
+app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="4.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -29,6 +29,7 @@ class SimulationRequest(BaseModel):
     lat: float = -23.4205
     lon: float = -51.9333
     city_name: str = "Maringa, PR (BR)"
+    tilt_deg: float = 23.0
     horizon: Literal["days", "weeks", "months", "years"] = "days"
     tariff_mode: Literal["tou_br", "spot_eu", "tou_us_ca", "tou_cn", "tou_jp", "tou_au"] = "tou_br"
     currency_symbol: str = "R$"
@@ -42,21 +43,23 @@ class SimulationRequest(BaseModel):
     sell_tariff: float = 0.35
     motors: List[MotorItem] = []
 
-def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFrame:
+def fetch_weather_by_horizon(lat: float, lon: float, horizon: str, tilt: float) -> pd.DataFrame:
     if horizon in ("days", "weeks"):
         days = 3 if horizon == "days" else 14
-        return fetch_solar_forecast(lat=lat, lon=lon, days=days)
+        return fetch_solar_forecast(lat=lat, lon=lon, days=days, tilt=tilt)
     os.makedirs(CACHE_DIR, exist_ok=True)
-    cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_{horizon}.pkl")
+    cache_path = os.path.join(CACHE_DIR, f"weather_{lat:.2f}_{lon:.2f}_t{tilt:.0f}_{horizon}.pkl")
     if os.path.exists(cache_path):
         return pd.read_pickle(cache_path)
+    azimuth = 180.0 if lat < 0 else 0.0
     start_date = "2025-11-01" if horizon == "months" else "2025-01-01"
     end_date = "2025-11-30" if horizon == "months" else "2025-12-31"
     url = "https://archive-api.open-meteo.com/v1/archive"
     params = {
         "latitude": lat, "longitude": lon,
         "start_date": start_date, "end_date": end_date,
-        "hourly": "shortwave_radiation,temperature_2m,precipitation",
+        "hourly": "global_tilted_irradiance,temperature_2m,precipitation",
+        "tilt": round(float(tilt), 1), "azimuth": azimuth,
         "timezone": "auto"
     }
     resp = requests.get(url, params=params, timeout=20)
@@ -65,7 +68,7 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
     precip = np.array(hourly["precipitation"], dtype=float)
     df = pd.DataFrame({
         "timestamp": pd.to_datetime(hourly["time"]),
-        "ghi_wm2": np.nan_to_num(hourly["shortwave_radiation"], nan=0.0),
+        "ghi_wm2": np.nan_to_num(hourly["global_tilted_irradiance"], nan=0.0),
         "temp_c": np.nan_to_num(hourly["temperature_2m"], nan=25.0),
         "precip_prob": np.where(precip > 3.0, 85.0, 10.0)
     })
@@ -76,7 +79,7 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
 def run_simulation(req: SimulationRequest):
     loads = [InductiveLoad(**m.model_dump()) for m in req.motors]
     physics = validate_inverter_transient(loads, inverter_nominal_kva=req.inverter_kva)
-    df = fetch_weather_by_horizon(req.lat, req.lon, req.horizon)
+    df = fetch_weather_by_horizon(req.lat, req.lon, req.horizon, req.tilt_deg)
     T = len(df)
     pv_kw = (df["ghi_wm2"].values / 1000.0) * req.pv_kwp * 0.80
     hours = df["timestamp"].dt.hour.values
@@ -172,19 +175,13 @@ def run_simulation(req: SimulationRequest):
         grp["tooltip_label"] = [f"{MONTH_EN[m - 1]} / 2025" for m in grp["month_num"]]
         chart_df = grp[["label", "tooltip_label", "pv", "load", "discharge", "grid_import", "curtail", "soc"]].round(1)
 
-    market_names = {
-        "spot_eu": "EU • EPEX / SMARD Spot (DE-LU)",
-        "tou_br": "BR • Tarifa Branca (ToU)",
-        "tou_us_ca": "US-CA • CAISO / NEM 3.0",
-        "tou_cn": "CN • State Grid C&I ToU",
-        "tou_jp": "JP • TEPCO / METI ToU",
-        "tou_au": "AU • NEM Solar Sponge"
-    }
     return {
         "physics_check": physics,
         "meta": {
             "city_name": req.city_name,
-            "source_mode": f"{req.city_name} • {source_mode} • {market_names[req.tariff_mode]}",
+            "tilt_deg": req.tilt_deg,
+            "azimuth_dir": "N" if req.lat < 0 else "S",
+            "source_mode": f"{req.city_name} • {source_mode}",
             "currency": req.currency_symbol,
             "unit": unit,
             "curtailed_kwh": round(curtailed_kwh, 2),

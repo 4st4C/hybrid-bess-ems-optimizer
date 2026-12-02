@@ -59,6 +59,7 @@ export default function App() {
   const [geoResults, setGeoResults] = useState<GeoResult[]>([]);
   const [lat, setLat] = useState(-23.4205);
   const [lon, setLon] = useState(-51.9333);
+  const [tiltDeg, setTiltDeg] = useState(23);
   const [horizon, setHorizon] = useState<Horizon>("days");
   const [activeHorizon, setActiveHorizon] = useState<Horizon>("days");
   const [tariffMode, setTariffMode] = useState<TariffMode>("tou_br");
@@ -93,7 +94,7 @@ export default function App() {
 
   const selectCity = (g: GeoResult) => {
     setCityName(`${g.name}${g.admin1 ? `, ${g.admin1}` : ""} (${g.country_code})`);
-    setLat(g.latitude); setLon(g.longitude); setCityQuery(""); setGeoResults([]);
+    setLat(g.latitude); setLon(g.longitude); setTiltDeg(Math.min(45, Math.max(10, Math.round(Math.abs(g.latitude))))); setCityQuery(""); setGeoResults([]);
     const euCodes = new Set(["DE", "FR", "CH", "AT", "NL", "BE", "ES", "IT", "PT", "PL", "SE", "NO", "DK", "FI", "GB", "IE", "CZ"]);
     if (g.country_code === "BR") { setTariffMode("tou_br"); setCurrencySymbol("R$"); setPeakTariff(1.45); setOffpeakTariff(0.55); setSellTariff(0.35); }
     else if (g.country_code === "US" || g.country_code === "CA") { setTariffMode("tou_us_ca"); setCurrencySymbol("US$"); setPeakTariff(0.54); setOffpeakTariff(0.18); setSellTariff(0.07); }
@@ -105,31 +106,31 @@ export default function App() {
 
   const applyPreset = (region: "br" | "us" | "eu" | "cn" | "jp" | "au") => {
     if (region === "br") {
-      setCityName("Maringa, PR (BR)"); setLat(-23.4205); setLon(-51.9333);
+      setCityName("Maringa, PR (BR)"); setLat(-23.4205); setLon(-51.9333); setTiltDeg(23);
       setTariffMode("tou_br"); setCurrencySymbol("R$"); setLoadProfile("residential");
       setPvKwp(8.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
       setPeakTariff(1.45); setOffpeakTariff(0.55); setSellTariff(0.35);
     } else if (region === "us") {
-      setCityName("Los Angeles, CA (US)"); setLat(34.0522); setLon(-118.2437);
+      setCityName("Los Angeles, CA (US)"); setLat(34.0522); setLon(-118.2437); setTiltDeg(34);
       setTariffMode("tou_us_ca"); setCurrencySymbol("US$"); setLoadProfile("residential");
       setPvKwp(12.0); setBatKwh(20.48); setInvKva(12.0); setContractedDemand(5.5);
       setPeakTariff(0.56); setOffpeakTariff(0.19); setSellTariff(0.07);
     } else if (region === "eu") {
-      setCityName("Berlin (DE)"); setLat(52.52); setLon(13.405);
+      setCityName("Berlin (DE)"); setLat(52.52); setLon(13.405); setTiltDeg(40);
       setTariffMode("spot_eu"); setCurrencySymbol("€"); setLoadProfile("residential");
       setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
     } else if (region === "cn") {
-      setCityName("Shanghai (CN)"); setLat(31.2304); setLon(121.4737);
+      setCityName("Shanghai (CN)"); setLat(31.2304); setLon(121.4737); setTiltDeg(31);
       setTariffMode("tou_cn"); setCurrencySymbol("CN¥"); setLoadProfile("commercial");
       setPvKwp(25.0); setBatKwh(40.96); setInvKva(25.0); setContractedDemand(8.5);
       setPeakTariff(1.18); setOffpeakTariff(0.31); setSellTariff(0.38);
     } else if (region === "jp") {
-      setCityName("Tokyo (JP)"); setLat(35.6762); setLon(139.6503);
+      setCityName("Tokyo (JP)"); setLat(35.6762); setLon(139.6503); setTiltDeg(35);
       setTariffMode("tou_jp"); setCurrencySymbol("JP¥"); setLoadProfile("industrial");
       setPvKwp(20.0); setBatKwh(30.72); setInvKva(20.0); setContractedDemand(8.0);
       setPeakTariff(42.0); setOffpeakTariff(17.5); setSellTariff(10.0);
     } else if (region === "au") {
-      setCityName("Sydney, NSW (AU)"); setLat(-33.8688); setLon(151.2093);
+      setCityName("Sydney, NSW (AU)"); setLat(-33.8688); setLon(151.2093); setTiltDeg(34);
       setTariffMode("tou_au"); setCurrencySymbol("A$"); setLoadProfile("residential");
       setPvKwp(10.0); setBatKwh(15.36); setInvKva(10.0); setContractedDemand(5.0);
       setPeakTariff(0.54); setOffpeakTariff(0.18); setSellTariff(0.07);
@@ -144,7 +145,7 @@ export default function App() {
       const res = await fetch(`${baseUrl}/api/simulate`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lat, lon, city_name: cityName, horizon: targetHorizon, tariff_mode: targetTariff,
+          lat, lon, city_name: cityName, tilt_deg: tiltDeg, horizon: targetHorizon, tariff_mode: targetTariff,
           currency_symbol: currencySymbol, load_profile: loadProfile, pv_kwp: pvKwp,
           bat_cap_kwh: batKwh, inverter_kva: invKva, contracted_demand_kw: contractedDemand,
           peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, sell_tariff: sellTariff, motors
@@ -237,8 +238,9 @@ export default function App() {
               <option value="industrial">{t.indProfile}</option>
             </select>
           </div>
-          <div className="grid-2">
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, alignItems: "end" }}>
             <div className="field"><label>{t.pvKwp}</label><input type="number" step="0.5" value={pvKwp} onChange={e => setPvKwp(+e.target.value)} /></div>
+            <div className="field"><label>{t.tiltDeg} ({lat < 0 ? "N" : "S"})</label><input type="number" min="0" max="60" step="1" value={tiltDeg} onChange={e => setTiltDeg(+e.target.value)} /></div>
             <div className="field"><label>{t.invKva}</label><input type="number" step="1" value={invKva} onChange={e => setInvKva(+e.target.value)} /></div>
           </div>
           <div className="grid-2">
