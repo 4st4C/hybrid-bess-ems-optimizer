@@ -75,6 +75,10 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str, tilt: float) 
     df.to_pickle(cache_path)
     return df
 
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "version": "4.2.0"}
+
 @app.post("/api/simulate")
 def run_simulation(req: SimulationRequest):
     loads = [InductiveLoad(**m.model_dump()) for m in req.motors]
