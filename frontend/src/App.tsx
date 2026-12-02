@@ -201,12 +201,12 @@ export default function App() {
         <div>
           <div className="section-title">{t.quickScenarios}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("br")}>Brasil</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("us")}>USA (CA)</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("eu")}>Europa</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("cn")}>China</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("jp")}>Japao</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("au")}>Australia</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("br")}>{t.b_br}</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("us")}>{t.b_us}</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("eu")}>{t.b_eu}</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("cn")}>{t.b_cn}</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("jp")}>{t.b_jp}</button>
+            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("au")}>{t.b_au}</button>
           </div>
         </div>
         <div>
@@ -252,12 +252,12 @@ export default function App() {
             <div className="field">
               <label>{t.priceRegime}</label>
               <select value={tariffMode} onChange={e => setTariffMode(e.target.value as TariffMode)}>
-                <option value="tou_br">BR • Tarifa Branca</option>
-                <option value="tou_us_ca">US-CA • CAISO / NEM 3.0</option>
-                <option value="spot_eu">EU • EPEX / SMARD Spot</option>
-                <option value="tou_cn">CN • State Grid C&I ToU</option>
-                <option value="tou_jp">JP • TEPCO / METI ToU</option>
-                <option value="tou_au">AU • NEM Solar Sponge</option>
+                <option value="tou_br">{t.r_br}</option>
+                <option value="tou_us_ca">{t.r_us}</option>
+                <option value="spot_eu">{t.r_eu}</option>
+                <option value="tou_cn">{t.r_cn}</option>
+                <option value="tou_jp">{t.r_jp}</option>
+                <option value="tou_au">{t.r_au}</option>
               </select>
             </div>
             <div className="field">
@@ -269,7 +269,7 @@ export default function App() {
             </div>
           </div>
           {tariffMode !== "spot_eu" && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, alignItems: "end" }}>
               <div className="field"><label>{t.peakPrice}</label><input type="number" step="0.05" value={peakTariff} onChange={e => setPeakTariff(+e.target.value)} /></div>
               <div className="field"><label>{t.offpeakPrice}</label><input type="number" step="0.05" value={offpeakTariff} onChange={e => setOffpeakTariff(+e.target.value)} /></div>
               <div className="field"><label>{t.exportPrice}</label><input type="number" step="0.05" value={sellTariff} onChange={e => setSellTariff(+e.target.value)} /></div>
@@ -279,7 +279,7 @@ export default function App() {
         <div>
           <div className="section-title">
             <span>{t.inductiveLoads}</span>
-            <button className="btn-icon" onClick={() => setMotors([...motors, { name: "Aux Motor", rated_power_kw: 1.5, power_factor: 0.85, starting_method: "direct" }])}><Plus size={13} /> {t.addMotor}</button>
+            <button className="btn-icon" onClick={() => setMotors([...motors, { name: t.defAux, rated_power_kw: 1.5, power_factor: 0.85, starting_method: "direct" }])}><Plus size={13} /> {t.addMotor}</button>
           </div>
           {motors.map((m, i) => (
             <div key={i} className="motor-box">
@@ -289,8 +289,8 @@ export default function App() {
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <select style={{ flex: 1 }} value={m.starting_method} onChange={e => { const c = [...motors]; c[i].starting_method = e.target.value; setMotors(c); }}>
-                  <option value="direct">DOL (7.0x)</option><option value="star_delta">Star-Delta (2.33x)</option>
-                  <option value="soft_starter">Soft-Starter (2.5x)</option><option value="frequency_inverter">VFD (1.2x)</option>
+                  <option value="direct">{t.m_dol}</option><option value="star_delta">{t.m_sd}</option>
+                  <option value="soft_starter">{t.m_ss}</option><option value="frequency_inverter">{t.m_vfd}</option>
                 </select>
                 <button className="btn-icon" onClick={() => setMotors(motors.filter((_, idx) => idx !== i))}><Trash2 size={14} /></button>
               </div>
@@ -309,7 +309,7 @@ export default function App() {
             <div className="page-title">{t.pageTitle}</div>
             <div className="page-sub">
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
-              <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data?.meta?.source_mode || ""}</span>
+              <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data ? `${data.meta.city_name} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
             </div>
           </div>
           <div className="topbar-actions">
@@ -331,12 +331,12 @@ export default function App() {
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.costNoBess}</div>
                 <div className="kpi-val"><AnimatedNumber value={data.kpis.cost_without_bess} prefix={`${activeCurrency} `} /></div>
-                <div className="kpi-sub">{t.refLabel} ({activeHorizon})</div>
+                <div className="kpi-sub">{t.refLabel} ({t[`h_${activeHorizon}`]})</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.costWithEms}</div>
                 <div className="kpi-val ok"><AnimatedNumber value={data.kpis.cost_with_ems} prefix={`${activeCurrency} `} /></div>
-                <div className="kpi-sub">Curtailment: <AnimatedNumber value={data.meta.curtailed_kwh} suffix=" kWh" decimals={1} /> ({data.meta.negative_price_hours}h &lt; 0)</div>
+                <div className="kpi-sub">{t.curtailLbl}: <AnimatedNumber value={data.meta.curtailed_kwh} suffix=" kWh" decimals={1} /> ({data.meta.negative_price_hours}h &lt; 0)</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.netSavings}</div>
