@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { LineChart, Line, BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Zap, BatteryCharging, AlertTriangle, CheckCircle2, Play, Plus, Trash2, Eye, RotateCcw, Loader2 } from "lucide-react";
+import { Zap, BatteryCharging, AlertTriangle, CheckCircle2, Play, Plus, Trash2, Eye, RotateCcw, Loader2, Download } from "lucide-react";
 import "./App.css";
 
 interface Motor { name: string; rated_power_kw: number; power_factor: number; starting_method: string; }
 type Horizon = "days" | "weeks" | "months" | "years";
 type TariffMode = "tou_br" | "spot_eu";
+type LoadProfile = "residential" | "commercial" | "industrial";
 type SeriesKey = "pv" | "load" | "discharge" | "grid_import" | "curtail";
 
 const SERIES_META: { key: SeriesKey; label: string; color: string }[] = [
@@ -96,6 +97,7 @@ export default function App() {
   const [lon, setLon] = useState(-51.9333);
   const [horizon, setHorizon] = useState<Horizon>("days");
   const [tariffMode, setTariffMode] = useState<TariffMode>("tou_br");
+  const [loadProfile, setLoadProfile] = useState<LoadProfile>("residential");
   const [pvKwp, setPvKwp] = useState(8.0);
   const [batKwh, setBatKwh] = useState(15.36);
   const [invKva, setInvKva] = useState(12.0);
@@ -121,21 +123,21 @@ export default function App() {
     }
   };
 
-  const applyPreset = (type: "res" | "epex" | "surge") => {
+  const applyPreset = (type: "res" | "epex" | "ci") => {
     if (type === "res") {
-      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
+      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br"); setLoadProfile("residential");
       setPvKwp(6.0); setBatKwh(10.24); setInvKva(6.0); setContractedDemand(4.5);
       setMotors([{ name: "Bomba Piscina", rated_power_kw: 1.1, power_factor: 0.85, starting_method: "soft_starter" }]);
     }
     if (type === "epex") {
-      setCity("zrh"); setLat(47.3769); setLon(8.5417); setTariffMode("spot_eu");
+      setCity("zrh"); setLat(47.3769); setLon(8.5417); setTariffMode("spot_eu"); setLoadProfile("residential");
       setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
       setMotors([{ name: "Bomba Calor (Heat Pump)", rated_power_kw: 3.0, power_factor: 0.90, starting_method: "frequency_inverter" }]);
     }
-    if (type === "surge") {
-      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br");
-      setPvKwp(8.0); setBatKwh(15.36); setInvKva(6.0); setContractedDemand(4.5);
-      setMotors([{ name: "Bomba Poco 3CV", rated_power_kw: 2.2, power_factor: 0.80, starting_method: "direct" }]);
+    if (type === "ci") {
+      setCity("mga"); setLat(-23.4205); setLon(-51.9333); setTariffMode("tou_br"); setLoadProfile("commercial");
+      setPvKwp(20.0); setBatKwh(30.72); setInvKva(20.0); setContractedDemand(7.5);
+      setMotors([{ name: "Chiller HVAC", rated_power_kw: 4.5, power_factor: 0.85, starting_method: "frequency_inverter" }]);
     }
   };
 
@@ -146,7 +148,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lat, lon, horizon: targetHorizon, tariff_mode: targetTariff,
+          lat, lon, horizon: targetHorizon, tariff_mode: targetTariff, load_profile: loadProfile,
           pv_kwp: pvKwp, bat_cap_kwh: batKwh, inverter_kva: invKva,
           contracted_demand_kw: contractedDemand,
           peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, motors
@@ -164,6 +166,24 @@ export default function App() {
   const changeHorizon = (h: Horizon) => {
     setHorizon(h);
     simulate(h, tariffMode);
+  };
+
+  const exportCsv = () => {
+    if (!data?.dispatch) return;
+    const unit = data.meta.unit;
+    const headers = ["Timestamp", `Solar_PV_${unit}`, `Load_${unit}`, `BESS_Discharge_${unit}`, `Grid_Import_${unit}`, `PV_Curtailment_${unit}`, "SOC_kWh"];
+    const rows = data.dispatch.map((r: any) => [
+      r.tooltip_label || r.label.replace("\n", " "),
+      r.pv, r.load, r.discharge, r.grid_import, r.curtail, r.soc
+    ].join(";"));
+    const csvContent = "\uFEFF" + [headers.join(";"), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hybrid-bess-ems-${city}-${horizon}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const toggleSeries = (k: SeriesKey) => setVisible(prev => ({ ...prev, [k]: !prev[k] }));
@@ -198,7 +218,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <h1><Zap size={20} /> Hybrid BESS EMS</h1>
-          <span className="badge">MILP v3.2</span>
+          <span className="badge">MILP v3.3</span>
         </div>
 
         <div>
@@ -206,17 +226,25 @@ export default function App() {
           <div className="presets">
             <button className="preset-btn" onClick={() => applyPreset("res")}>Brasil ToU</button>
             <button className="preset-btn" onClick={() => applyPreset("epex")}>EPEX Europa</button>
-            <button className="preset-btn" onClick={() => applyPreset("surge")}>Surto DOL</button>
+            <button className="preset-btn" onClick={() => applyPreset("ci")}>Comercial C&I</button>
           </div>
         </div>
 
         <div>
-          <div className="section-title">Planta & Localidade</div>
+          <div className="section-title">Planta & Perfil de Carga</div>
           <div className="field">
             <label>Localidade (Open-Meteo)</label>
             <select value={city} onChange={e => handleCity(e.target.value)}>
               <option value="mga">Maringa, PR (-23.42, -51.93)</option>
               <option value="zrh">Zurique, CH (47.37, 8.54)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label>Perfil de Consumo</label>
+            <select value={loadProfile} onChange={e => setLoadProfile(e.target.value as LoadProfile)}>
+              <option value="residential">Residencial (Pico Noturno)</option>
+              <option value="commercial">Comercial / Escritorio (08h-18h)</option>
+              <option value="industrial">Industrial Leve (2 Turnos)</option>
             </select>
           </div>
           <div className="grid-2">
@@ -282,13 +310,13 @@ export default function App() {
 
       <main className="main">
         <div className="topbar">
-          <div>
+          <div className="topbar-info">
             <div className="page-title">Analise de Despacho & Viabilidade Transitoria</div>
             <div className="page-sub">
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
               <span className={`smooth-block ${loading ? "updating" : ""}`}>
                 {loading
-                  ? "Recalculando despacho MILP, derating termico BMS e serie meteorologica..."
+                  ? "Recalculando despacho MILP, derating termico BMS e perfil de carga..."
                   : data?.meta
                   ? `${data.meta.horizon_label} • ${data.meta.source_mode}`
                   : "Inicializando simulacao..."}
@@ -296,12 +324,17 @@ export default function App() {
             </div>
           </div>
 
-          <div className="segmented">
-            {(["days", "weeks", "months", "years"] as Horizon[]).map(h => (
-              <button key={h} className={`seg-btn ${horizon === h ? "active" : ""}`} onClick={() => changeHorizon(h)}>
-                {h === "days" ? "Dias (3d)" : h === "weeks" ? "Semanas (14d)" : h === "months" ? "Meses (30d)" : "Anos (365d)"}
-              </button>
-            ))}
+          <div className="topbar-actions">
+            <button className="btn-icon" style={{ padding: "8px 12px", fontSize: "0.82rem" }} onClick={exportCsv} disabled={!data}>
+              <Download size={14} /> Exportar CSV
+            </button>
+            <div className="segmented">
+              {(["days", "weeks", "months", "years"] as Horizon[]).map(h => (
+                <button key={h} className={`seg-btn ${horizon === h ? "active" : ""}`} onClick={() => changeHorizon(h)}>
+                  {h === "days" ? "Dias (3d)" : h === "weeks" ? "Semanas (14d)" : h === "months" ? "Meses (30d)" : "Anos (365d)"}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

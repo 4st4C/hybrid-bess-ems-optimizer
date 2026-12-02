@@ -7,11 +7,12 @@ import pandas as pd
 import requests
 from src.simulation.inverter_physics import InductiveLoad, validate_inverter_transient
 from src.simulation.bms_thermal import compute_bms_power_limits
+from src.simulation.load_profiles import generate_load_profile
 from src.connectors.weather import fetch_solar_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
-app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.2.0")
+app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.3.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 MONTH_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
@@ -27,6 +28,7 @@ class SimulationRequest(BaseModel):
     lon: float = -51.9333
     horizon: Literal["days", "weeks", "months", "years"] = "days"
     tariff_mode: Literal["tou_br", "spot_eu"] = "tou_br"
+    load_profile: Literal["residential", "commercial", "industrial"] = "residential"
     pv_kwp: float = 8.0
     bat_cap_kwh: float = 15.36
     inverter_kva: float = 12.0
@@ -67,7 +69,7 @@ def run_simulation(req: SimulationRequest):
     T = len(df)
     pv_kw = (df["ghi_wm2"].values / 1000.0) * req.pv_kwp * 0.80
     hours = df["timestamp"].dt.hour.values
-    load_kw = np.where((hours >= 18) & (hours <= 22), 3.8, 1.2)
+    load_kw = generate_load_profile(df["timestamp"], profile_type=req.load_profile)
     storm_alert = df["precip_prob"].values >= 75
 
     max_chg_arr, max_dis_arr, cell_temp = compute_bms_power_limits(

@@ -232,10 +232,20 @@ input:focus, select:focus {
 .topbar {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 24px;
   padding-bottom: 4px;
+}
+.topbar-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.topbar-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
 }
 
 .page-title {
