@@ -27,7 +27,7 @@ $$0 \le P_{\text{chg}}(t) \le P_{\text{BMS,chg}}^{\max}(T_{\text{cell}}(t)), \qq
 
 ## Quick Start (Docker Compose)
 
-    git clone [https://github.com/4st4C/hybrid-bess-ems-optimizer.git](https://github.com/4st4C/hybrid-bess-ems-optimizer.git)
+    git clone https://github.com/4st4C/hybrid-bess-ems-optimizer.git
     cd hybrid-bess-ems-optimizer
     docker compose up --build
 
