@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 def generate_load_profile(
-    timestamps: pd.Series,
+    timestamps: pd.Series | pd.DatetimeIndex,
     profile_type: str = "residential",
     seed: int = 42
 ) -> np.ndarray:
@@ -10,10 +10,10 @@ def generate_load_profile(
     Gera curva horária realista de demanda elétrica (kW) com sazonalidade diária,
     efeito de fim de semana e variabilidade estocástica controlada.
     """
-    ts = pd.to_datetime(timestamps)
-    hours = ts.dt.hour.values
-    dow = ts.dt.dayofweek.values  # 0=Seg ... 6=Dom
-    n = len(ts)
+    dt_index = pd.DatetimeIndex(timestamps)
+    hours = dt_index.hour.values
+    dow = dt_index.day_of_week.values  # 0=Seg ... 6=Dom
+    n = len(dt_index)
     rng = np.random.default_rng(seed)
 
     if profile_type == "commercial":
