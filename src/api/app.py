@@ -6,11 +6,12 @@ import numpy as np
 import pandas as pd
 import requests
 from src.simulation.inverter_physics import InductiveLoad, validate_inverter_transient
+from src.simulation.bms_thermal import compute_bms_power_limits
 from src.connectors.weather import fetch_solar_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
-app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.0.0")
+app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="3.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 MONTH_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
@@ -29,6 +30,7 @@ class SimulationRequest(BaseModel):
     pv_kwp: float = 8.0
     bat_cap_kwh: float = 15.36
     inverter_kva: float = 12.0
+    contracted_demand_kw: float = 4.5
     peak_tariff: float = 1.45
     offpeak_tariff: float = 0.55
     motors: List[MotorItem] = []
@@ -37,15 +39,12 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
     if horizon in ("days", "weeks"):
         days = 3 if horizon == "days" else 14
         return fetch_solar_forecast(lat=lat, lon=lon, days=days)
-    
     start_date = "2025-11-01" if horizon == "months" else "2025-01-01"
     end_date = "2025-11-30" if horizon == "months" else "2025-12-31"
     url = "https://archive-api.open-meteo.com/v1/archive"
     params = {
-        "latitude": lat,
-        "longitude": lon,
-        "start_date": start_date,
-        "end_date": end_date,
+        "latitude": lat, "longitude": lon,
+        "start_date": start_date, "end_date": end_date,
         "hourly": "shortwave_radiation,temperature_2m,precipitation",
         "timezone": "auto"
     }
@@ -64,7 +63,6 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str) -> pd.DataFra
 def run_simulation(req: SimulationRequest):
     loads = [InductiveLoad(**m.model_dump()) for m in req.motors]
     physics = validate_inverter_transient(loads, inverter_nominal_kva=req.inverter_kva)
-    
     df = fetch_weather_by_horizon(req.lat, req.lon, req.horizon)
     T = len(df)
     pv_kw = (df["ghi_wm2"].values / 1000.0) * req.pv_kwp * 0.80
@@ -72,6 +70,9 @@ def run_simulation(req: SimulationRequest):
     load_kw = np.where((hours >= 18) & (hours <= 22), 3.8, 1.2)
     storm_alert = df["precip_prob"].values >= 75
 
+    max_chg_arr, max_dis_arr, cell_temp = compute_bms_power_limits(
+        df["temp_c"].values, bat_cap_kwh=req.bat_cap_kwh, inverter_kw=req.inverter_kva
+    )
     if req.tariff_mode == "spot_eu":
         buy_price, sell_price, spot_eur = fetch_european_spot_prices(df["timestamp"])
     else:
@@ -79,77 +80,55 @@ def run_simulation(req: SimulationRequest):
         sell_price = np.full(T, 0.35)
         spot_eur = np.round((buy_price / 6.10) * 1000.0, 1)
 
-    chunk_size = 168
     chunks = []
-    for start in range(0, T, chunk_size):
-        end = min(start + chunk_size, T)
-        c_res = optimize_bess_dispatch(
+    for start in range(0, T, 168):
+        end = min(start + 168, T)
+        chunks.append(optimize_bess_dispatch(
             pv_kw[start:end], load_kw[start:end], buy_price[start:end],
-            sell_price[start:end], storm_alert[start:end], req.bat_cap_kwh, req.inverter_kva
-        )
-        chunks.append(c_res)
+            sell_price[start:end], storm_alert[start:end], req.bat_cap_kwh, req.inverter_kva,
+            max_charge_kw_arr=max_chg_arr[start:end],
+            max_discharge_kw_arr=max_dis_arr[start:end],
+            contracted_demand_kw=req.contracted_demand_kw
+        ))
     res = pd.concat(chunks, ignore_index=True)
+    res["timestamp"], res["pv_kw"], res["load_kw"] = df["timestamp"], pv_kw, load_kw
+    res["spot_eur"], res["cell_temp"] = spot_eur, cell_temp
 
-    res["timestamp"] = df["timestamp"]
-    res["pv_kw"] = pv_kw
-    res["load_kw"] = load_kw
-    res["spot_eur"] = spot_eur
-
-    # Sem EMS/Curtailment, todo excedente FV é injetado na rede mesmo se sell_price < 0 (pagando multa)
     base_import = np.maximum(0.0, load_kw - pv_kw)
     base_export = np.maximum(0.0, pv_kw - load_kw)
     cost_no_bess = float(np.sum(base_import * buy_price - base_export * sell_price))
     cost_with_ems = float(np.sum(res["p_import_kw"] * buy_price - res["p_export_kw"] * sell_price))
     curtailed_kwh = float(np.sum(res["p_curtail_kw"]))
     neg_hours = int(np.sum(sell_price < 0))
+    peak_grid_kw = float(np.max(res["p_import_kw"]))
+    avg_bms_chg_kw = float(np.mean(max_chg_arr))
+    nom_bms_chg_kw = round(min(req.inverter_kva, req.bat_cap_kwh * 0.5), 2)
 
-    if req.horizon == "days":
+    if req.horizon in ("days", "weeks"):
         unit = "kW"
-        source_mode = "Previsão Futura (Open-Meteo)"
-        axis_labels = [f"{ts.day:02d}/{ts.month:02d}\n{ts.hour:02d}h" for ts in res["timestamp"]]
+        source_mode = "Previsão Futura (Open-Meteo)" if req.horizon == "days" else "Previsão Futura 14d (Open-Meteo)"
+        axis_labels = [
+            f"{ts.day:02d}/{ts.month:02d}\n{ts.hour:02d}h" if req.horizon == "days"
+            else f"{ts.day:02d} {MONTH_PT[ts.month-1]}\n{ts.hour:02d}h"
+            for ts in res["timestamp"]
+        ]
         tip_labels = [
-            f"{ts.day:02d} {MONTH_PT[ts.month-1]} • {ts.hour:02d}:00 | Spot: {sp:.1f} EUR/MWh"
-            for ts, sp in zip(res["timestamp"], res["spot_eur"])
+            f"{ts.day:02d} {MONTH_PT[ts.month-1]} • {ts.hour:02d}:00 | T_cel: {tc:.1f}°C | Spot: {sp:.1f} EUR/MWh"
+            for ts, tc, sp in zip(res["timestamp"], res["cell_temp"], res["spot_eur"])
         ]
         chart_df = pd.DataFrame({
-            "label": axis_labels,
-            "tooltip_label": tip_labels,
-            "pv": np.round(res["pv_kw"], 2),
-            "load": np.round(res["load_kw"], 2),
-            "discharge": np.round(res["p_discharge_kw"], 2),
-            "grid_import": np.round(res["p_import_kw"], 2),
-            "curtail": np.round(res["p_curtail_kw"], 2),
-            "soc": np.round(res["soc_kwh"], 2),
-        })
-    elif req.horizon == "weeks":
-        unit = "kW"
-        source_mode = "Previsão Futura 14d (Open-Meteo)"
-        axis_labels = [f"{ts.day:02d} {MONTH_PT[ts.month-1]}\n{ts.hour:02d}h" for ts in res["timestamp"]]
-        tip_labels = [
-            f"{ts.day:02d} {MONTH_PT[ts.month-1]} • {ts.hour:02d}:00 | Spot: {sp:.1f} EUR/MWh"
-            for ts, sp in zip(res["timestamp"], res["spot_eur"])
-        ]
-        chart_df = pd.DataFrame({
-            "label": axis_labels,
-            "tooltip_label": tip_labels,
-            "pv": np.round(res["pv_kw"], 2),
-            "load": np.round(res["load_kw"], 2),
-            "discharge": np.round(res["p_discharge_kw"], 2),
-            "grid_import": np.round(res["p_import_kw"], 2),
-            "curtail": np.round(res["p_curtail_kw"], 2),
-            "soc": np.round(res["soc_kwh"], 2),
+            "label": axis_labels, "tooltip_label": tip_labels,
+            "pv": np.round(res["pv_kw"], 2), "load": np.round(res["load_kw"], 2),
+            "discharge": np.round(res["p_discharge_kw"], 2), "grid_import": np.round(res["p_import_kw"], 2),
+            "curtail": np.round(res["p_curtail_kw"], 2), "soc": np.round(res["soc_kwh"], 2),
         })
     elif req.horizon == "months":
         unit = "kWh/dia"
         source_mode = "Backtesting Histórico • Nov/2025 (Open-Meteo Archive)"
         res["day_key"] = [f"{ts.day:02d}\n{MONTH_PT[ts.month-1]}" for ts in res["timestamp"]]
         grp = res.groupby("day_key", sort=False).agg(
-            pv=("pv_kw", "sum"),
-            load=("load_kw", "sum"),
-            discharge=("p_discharge_kw", "sum"),
-            grid_import=("p_import_kw", "sum"),
-            curtail=("p_curtail_kw", "sum"),
-            soc=("soc_kwh", "mean")
+            pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
+            grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
         ).reset_index()
         chart_df = grp.rename(columns={"day_key": "label"}).round(2)
         chart_df["tooltip_label"] = [lbl.replace("\n", " ") + " 2025" for lbl in chart_df["label"]]
@@ -158,12 +137,8 @@ def run_simulation(req: SimulationRequest):
         source_mode = "Backtesting Histórico • Ano Base 2025 (8.760h)"
         res["month_num"] = res["timestamp"].dt.month
         grp = res.groupby("month_num", sort=True).agg(
-            pv=("pv_kw", "sum"),
-            load=("load_kw", "sum"),
-            discharge=("p_discharge_kw", "sum"),
-            grid_import=("p_import_kw", "sum"),
-            curtail=("p_curtail_kw", "sum"),
-            soc=("soc_kwh", "mean")
+            pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
+            grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
         ).reset_index()
         grp["label"] = [f"{MONTH_PT[m - 1]}\n2025" for m in grp["month_num"]]
         grp["tooltip_label"] = [f"{MONTH_PT[m - 1]} / 2025" for m in grp["month_num"]]
@@ -179,7 +154,10 @@ def run_simulation(req: SimulationRequest):
             "currency": "€" if req.tariff_mode == "spot_eu" else "R$",
             "unit": unit,
             "curtailed_kwh": round(curtailed_kwh, 2),
-            "negative_price_hours": neg_hours
+            "negative_price_hours": neg_hours,
+            "peak_grid_kw": round(peak_grid_kw, 2),
+            "avg_bms_chg_kw": round(avg_bms_chg_kw, 2),
+            "nom_bms_chg_kw": nom_bms_chg_kw
         },
         "kpis": {
             "cost_without_bess": round(cost_no_bess, 2),
