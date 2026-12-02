@@ -65,7 +65,10 @@ function detectInitialLang(): Lang {
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectInitialLang);
   const t = TRANSLATIONS[lang];
-  const [cityName, setCityName] = useState("Maringa, PR (BR)");
+  const [activeBloc, setActiveBloc] = useState<string | null>("br");
+  const [simulatedBloc, setSimulatedBloc] = useState<string | null>("br");
+  const [customCityName, setCustomCityName] = useState("Maringa, PR (BR)");
+  const cityName = activeBloc ? t[`c_${activeBloc}`] : customCityName;
   const [cityQuery, setCityQuery] = useState("");
   const [geoResults, setGeoResults] = useState<GeoResult[]>([]);
   const [lat, setLat] = useState(-23.4205);
@@ -104,7 +107,7 @@ export default function App() {
   };
 
   const selectCity = (g: GeoResult) => {
-    setCityName(`${g.name}${g.admin1 ? `, ${g.admin1}` : ""} (${g.country_code})`);
+    setActiveBloc(null); setCustomCityName(`${g.name}${g.admin1 ? `, ${g.admin1}` : ""} (${g.country_code})`);
     setLat(g.latitude); setLon(g.longitude); setTiltDeg(Math.min(45, Math.max(10, Math.round(Math.abs(g.latitude))))); setCityQuery(""); setGeoResults([]);
     const euCodes = new Set(["DE", "FR", "CH", "AT", "NL", "BE", "ES", "IT", "PT", "PL", "SE", "NO", "DK", "FI", "GB", "IE", "CZ"]);
     if (g.country_code === "BR") { setTariffMode("tou_br"); setCurrencySymbol("R$"); setPeakTariff(1.45); setOffpeakTariff(0.55); setSellTariff(0.35); }
@@ -117,31 +120,31 @@ export default function App() {
 
   const applyPreset = (region: "br" | "us" | "eu" | "cn" | "jp" | "au") => {
     if (region === "br") {
-      setCityName(t.c_br); setLat(-23.4205); setLon(-51.9333); setTiltDeg(23);
+      setActiveBloc("br"); setCustomCityName(t.c_br); setLat(-23.4205); setLon(-51.9333); setTiltDeg(23);
       setTariffMode("tou_br"); setCurrencySymbol("R$"); setLoadProfile("residential");
       setPvKwp(8.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
       setPeakTariff(1.45); setOffpeakTariff(0.55); setSellTariff(0.35);
     } else if (region === "us") {
-      setCityName(t.c_us); setLat(34.0522); setLon(-118.2437); setTiltDeg(34);
+      setActiveBloc("us"); setCustomCityName(t.c_us); setLat(34.0522); setLon(-118.2437); setTiltDeg(34);
       setTariffMode("tou_us_ca"); setCurrencySymbol("US$"); setLoadProfile("residential");
       setPvKwp(12.0); setBatKwh(20.48); setInvKva(12.0); setContractedDemand(5.5);
       setPeakTariff(0.56); setOffpeakTariff(0.19); setSellTariff(0.07);
     } else if (region === "eu") {
-      setCityName(t.c_eu); setLat(52.52); setLon(13.405); setTiltDeg(40);
+      setActiveBloc("eu"); setCustomCityName(t.c_eu); setLat(52.52); setLon(13.405); setTiltDeg(40);
       setTariffMode("spot_eu"); setCurrencySymbol("€"); setLoadProfile("residential");
       setPvKwp(14.0); setBatKwh(15.36); setInvKva(12.0); setContractedDemand(4.5);
     } else if (region === "cn") {
-      setCityName(t.c_cn); setLat(31.2304); setLon(121.4737); setTiltDeg(31);
+      setActiveBloc("cn"); setCustomCityName(t.c_cn); setLat(31.2304); setLon(121.4737); setTiltDeg(31);
       setTariffMode("tou_cn"); setCurrencySymbol("CN¥"); setLoadProfile("commercial");
       setPvKwp(25.0); setBatKwh(40.96); setInvKva(25.0); setContractedDemand(8.5);
       setPeakTariff(1.18); setOffpeakTariff(0.31); setSellTariff(0.38);
     } else if (region === "jp") {
-      setCityName(t.c_jp); setLat(35.6762); setLon(139.6503); setTiltDeg(35);
+      setActiveBloc("jp"); setCustomCityName(t.c_jp); setLat(35.6762); setLon(139.6503); setTiltDeg(35);
       setTariffMode("tou_jp"); setCurrencySymbol("JP¥"); setLoadProfile("industrial");
       setPvKwp(20.0); setBatKwh(30.72); setInvKva(20.0); setContractedDemand(8.0);
       setPeakTariff(42.0); setOffpeakTariff(17.5); setSellTariff(10.0);
     } else if (region === "au") {
-      setCityName(t.c_au); setLat(-33.8688); setLon(151.2093); setTiltDeg(34);
+      setActiveBloc("au"); setCustomCityName(t.c_au); setLat(-33.8688); setLon(151.2093); setTiltDeg(34);
       setTariffMode("tou_au"); setCurrencySymbol("A$"); setLoadProfile("residential");
       setPvKwp(10.0); setBatKwh(15.36); setInvKva(10.0); setContractedDemand(5.0);
       setPeakTariff(0.54); setOffpeakTariff(0.18); setSellTariff(0.07);
@@ -163,7 +166,7 @@ export default function App() {
         })
       });
       const json = await res.json();
-      setData(json); setActiveHorizon(targetHorizon);
+      setData(json); setActiveHorizon(targetHorizon); setSimulatedBloc(activeBloc);
     } catch { alert("API connection error (verify uvicorn on port 8000)"); }
     setLoading(false);
   };
@@ -322,7 +325,7 @@ export default function App() {
             <div className="page-title">{t.pageTitle}</div>
             <div className="page-sub">
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
-              <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data ? `${data.meta.city_name} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
+              <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data ? `${(simulatedBloc ? t[`c_${simulatedBloc}`] : data.meta.city_name)} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
             </div>
           </div>
           <div className="topbar-actions">

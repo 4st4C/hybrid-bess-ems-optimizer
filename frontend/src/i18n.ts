@@ -36,7 +36,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3d", h_weeks: "14d", h_months: "30d", h_years: "365d",
     src_days: "Previsao Open-Meteo (72h)", src_weeks: "Previsao Open-Meteo (14d)",
     src_months: "Backtest Historico • Nov/2025", src_years: "Backtest Historico • Ano 2025 (8.760h)",
-    s_pv: "Solar FV",
+    s_pv: "Solar FV", s_load: "Carga", s_discharge: "Descarga BESS",
     s_grid_import: "Compra Rede", s_curtail: "Curtailment FV"
   },
   en: {
@@ -69,7 +69,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3d", h_weeks: "14d", h_months: "30d", h_years: "365d",
     src_days: "Open-Meteo Forecast (72h)", src_weeks: "Open-Meteo Forecast (14d)",
     src_months: "Historical Backtest • Nov/2025", src_years: "Historical Backtest • Full Year 2025 (8,760h)",
-    s_pv: "Solar PV",
+    s_pv: "Solar PV", s_load: "Load", s_discharge: "BESS Discharge",
     s_grid_import: "Grid Import", s_curtail: "PV Curtailment"
   },
   es: {
@@ -102,7 +102,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3d", h_weeks: "14d", h_months: "30d", h_years: "365d",
     src_days: "Pronostico Open-Meteo (72h)", src_weeks: "Pronostico Open-Meteo (14d)",
     src_months: "Backtest Historico • Nov/2025", src_years: "Backtest Historico • Ano 2025 (8.760h)",
-    s_pv: "Solar FV",
+    s_pv: "Solar FV", s_load: "Carga", s_discharge: "Descarga BESS",
     s_grid_import: "Compra Red", s_curtail: "Curtailment FV"
   },
   de: {
@@ -135,7 +135,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3T", h_weeks: "14T", h_months: "30T", h_years: "365T",
     src_days: "Open-Meteo Vorhersage (72h)", src_weeks: "Open-Meteo Vorhersage (14T)",
     src_months: "Historischer Backtest • Nov/2025", src_years: "Historischer Backtest • Jahr 2025 (8.760h)",
-    s_pv: "Solar PV",
+    s_pv: "Solar PV", s_load: "Last", s_discharge: "BESS Entladung",
     s_grid_import: "Netzbezug", s_curtail: "PV-Abregelung"
   },
   fr: {
@@ -168,7 +168,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3j", h_weeks: "14j", h_months: "30j", h_years: "365j",
     src_days: "Prevision Open-Meteo (72h)", src_weeks: "Prevision Open-Meteo (14j)",
     src_months: "Backtest Historique • Nov/2025", src_years: "Backtest Historique • Annee 2025 (8 760h)",
-    s_pv: "Solaire PV",
+    s_pv: "Solaire PV", s_load: "Charge", s_discharge: "Decharge BESS",
     s_grid_import: "Achat Reseau", s_curtail: "Ecretage PV"
   },
   zh: {
@@ -201,7 +201,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3天", h_weeks: "14天", h_months: "30天", h_years: "365天",
     src_days: "Open-Meteo 气象预测 (72h)", src_weeks: "Open-Meteo 气象预测 (14天)",
     src_months: "历史气象回测 • 2025年11月", src_years: "历史气象回测 • 2025全年 (8,760h)",
-    s_pv: "光伏发电",
+    s_pv: "光伏发电", s_load: "用电负荷", s_discharge: "储能放电",
     s_grid_import: "电网购电", s_curtail: "光伏弃电"
   },
   ja: {
@@ -234,7 +234,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     h_days: "3日間", h_weeks: "14日間", h_months: "30日間", h_years: "365日間",
     src_days: "Open-Meteo 気象予報 (72h)", src_weeks: "Open-Meteo 気象予報 (14日間)",
     src_months: "過去気象バックテスト • 2025年11月", src_years: "過去気象バックテスト • 2025年通年 (8,760h)",
-    s_pv: "太陽光発電",
+    s_pv: "太陽光発電", s_load: "消費電力", s_discharge: "蓄電池放電",
     s_grid_import: "系統買電", s_curtail: "出力抑制"
   }
 };
