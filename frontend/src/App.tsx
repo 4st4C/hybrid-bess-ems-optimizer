@@ -9,7 +9,7 @@ interface GeoResult { id: number; name: string; country: string; country_code: s
 type Horizon = "days" | "weeks" | "months" | "years";
 type TariffMode = "tou_br" | "spot_eu" | "tou_us_ca" | "tou_cn" | "tou_jp" | "tou_au";
 type LoadProfile = "residential" | "commercial" | "industrial";
-type SeriesKey = "pv" | "load" | "discharge" | "grid_import" | "curtail";
+type SeriesKey = "pv" | "load" | "charge" | "discharge" | "grid_import" | "curtail";
 
 const SERIES_KEYS: { key: SeriesKey; color: string }[] = [
   { key: "pv", color: "#fbbf24" },
@@ -79,6 +79,8 @@ export default function App() {
   const [tariffMode, setTariffMode] = useState<TariffMode>("tou_br");
   const [currencySymbol, setCurrencySymbol] = useState("R$");
   const [loadProfile, setLoadProfile] = useState<LoadProfile>("residential");
+  const [monthlyKwh, setMonthlyKwh] = useState<number>(0);
+  const [epsLoadPct, setEpsLoadPct] = useState<number>(40);
   const [pvKwp, setPvKwp] = useState(8.0);
   const [batKwh, setBatKwh] = useState(15.36);
   const [invKva, setInvKva] = useState(12.0);
@@ -90,7 +92,7 @@ export default function App() {
     { name: "Hydraulic Pump", rated_power_kw: 2.2, power_factor: 0.82, starting_method: "soft_starter" }
   ]);
   const [visible, setVisible] = useState<Record<SeriesKey, boolean>>({
-    pv: true, load: true, discharge: true, grid_import: true, curtail: true
+    pv: true, load: true, charge: true, discharge: true, grid_import: true, curtail: true
   });
   const [chartType, setChartType] = useState<"line" | "bar">("line");
   const [data, setData] = useState<any>(null);
@@ -157,7 +159,7 @@ export default function App() {
     const baseUrl = (import.meta.env.VITE_API_URL || "https://hybrid-bess-ems-optimizer.onrender.com").replace(/\/$/, "");
     const payload = JSON.stringify({
       lat, lon, city_name: cityName, tilt_deg: tiltDeg, horizon: targetHorizon, tariff_mode: targetTariff,
-      currency_symbol: currencySymbol, load_profile: loadProfile, pv_kwp: pvKwp,
+      currency_symbol: currencySymbol, load_profile: loadProfile, monthly_kwh: monthlyKwh > 0 ? monthlyKwh : null, eps_load_pct: epsLoadPct, pv_kwp: pvKwp,
       bat_cap_kwh: batKwh, inverter_kva: invKva, contracted_demand_kw: contractedDemand,
       peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, sell_tariff: sellTariff, motors
     });
@@ -188,16 +190,16 @@ export default function App() {
   const exportCsv = () => {
     if (!data?.dispatch) return;
     const unit = data.meta.unit;
-    const headers = ["Timestamp", `${t.s_pv}_${unit}`, `${t.s_load}_${unit}`, `${t.s_discharge}_${unit}`, `${t.s_grid_import}_${unit}`, `${t.s_curtail}_${unit}`, "SOC_kWh"];
-    const rows = data.dispatch.map((r: any) => [r.tooltip_label || r.label.replace("\n", " "), r.pv, r.load, r.discharge, r.grid_import, r.curtail, r.soc].join(";"));
+    const headers = ["Timestamp", `${t.s_pv}_${unit}`, `${t.s_load}_${unit}`, `${t.s_charge}_${unit}`, `${t.s_discharge}_${unit}`, `${t.s_grid_import}_${unit}`, `${t.s_curtail}_${unit}`, "SOC_kWh"];
+    const rows = data.dispatch.map((r: any) => [r.tooltip_label || r.label.replace("\n", " "), r.pv, r.load, r.charge, r.discharge, r.grid_import, r.curtail, r.soc].join(";"));
     const blob = new Blob(["\uFEFF" + [headers.join(";"), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob); const a = document.createElement("a");
     a.href = url; a.download = `bess-ems-${cityName.replace(/[^a-zA-Z0-9]/g, "_")}-${activeHorizon}.csv`; a.click(); URL.revokeObjectURL(url);
   };
 
   const toggleSeries = (k: SeriesKey) => setVisible(prev => ({ ...prev, [k]: !prev[k] }));
-  const isolateSeries = (k: SeriesKey) => setVisible({ pv: k === "pv", load: k === "load", discharge: k === "discharge", grid_import: k === "grid_import", curtail: k === "curtail" });
-  const resetSeries = () => setVisible({ pv: true, load: true, discharge: true, grid_import: true, curtail: true });
+  const isolateSeries = (k: SeriesKey) => setVisible({ pv: k === "pv", load: k === "load", charge: k === "charge", discharge: k === "discharge", grid_import: k === "grid_import", curtail: k === "curtail" });
+  const resetSeries = () => setVisible({ pv: true, load: true, charge: true, discharge: true, grid_import: true, curtail: true });
   const isIsolated = Object.values(visible).filter(Boolean).length === 1;
 
   const xAxisProps = {
@@ -262,6 +264,16 @@ export default function App() {
               <option value="commercial">{t.comProfile}</option>
               <option value="industrial">{t.indProfile}</option>
             </select>
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label>{t.monthlyKwh}</label>
+              <input type="number" min="0" step="50" placeholder={t.monthlyPlaceholder} value={monthlyKwh || ""} onChange={e => setMonthlyKwh(+e.target.value)} />
+            </div>
+            <div className="field">
+              <label>{t.epsPct}</label>
+              <input type="number" min="5" max="100" step="5" value={epsLoadPct} onChange={e => setEpsLoadPct(+e.target.value)} />
+            </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, alignItems: "end" }}>
             <div className="field"><label>{t.pvKwp}</label><input type="number" step="0.5" value={pvKwp} onChange={e => setPvKwp(+e.target.value)} /></div>
@@ -354,21 +366,26 @@ export default function App() {
         </div>
         {data && (
           <>
-            <div className="kpis">
+            <div className="kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.costNoBess}</div>
                 <div className="kpi-val"><AnimatedNumber value={data.kpis.cost_without_bess} prefix={`${activeCurrency} `} /></div>
-                <div className="kpi-sub">{t.refLabel} ({t[`h_${activeHorizon}`]})</div>
+                <div className="kpi-sub">{t.refLabel} • ~{data.meta.effective_monthly_kwh} kWh/m</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.costWithEms}</div>
                 <div className="kpi-val ok"><AnimatedNumber value={data.kpis.cost_with_ems} prefix={`${activeCurrency} `} /></div>
-                <div className="kpi-sub">{t.curtailLbl}: <AnimatedNumber value={data.meta.curtailed_kwh} suffix=" kWh" decimals={1} /> ({data.meta.negative_price_hours}h &lt; 0)</div>
+                <div className="kpi-sub">Imp: {data.kpis.imported_kwh} kWh • Exp: {data.kpis.exported_kwh} kWh</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.netSavings}</div>
                 <div className="kpi-val ok"><AnimatedNumber value={data.kpis.savings} prefix={`${activeCurrency} `} /></div>
-                <div className="kpi-sub">{t.billReduction}: <AnimatedNumber value={data.kpis.savings_pct} suffix="%" decimals={1} /></div>
+                <div className="kpi-sub">{t.billReduction}: {data.kpis.savings_pct}% (Total: {activeCurrency} {data.kpis.total_savings_vs_grid})</div>
+              </div>
+              <div className={`card smooth-block ${loading ? "updating" : ""}`}>
+                <div className="kpi-label">{t.creditsTitle}</div>
+                <div className="kpi-val" style={{ color: "#38bdf8" }}><AnimatedNumber value={data.kpis.net_credits_kwh} suffix=" kWh" decimals={1} /></div>
+                <div className="kpi-sub">{t.creditsLbl}: {activeCurrency} {data.kpis.credit_balance_value} • {t.epsAutonomy}: <strong>{data.meta.eps_autonomy_hours}h</strong> ({data.meta.eps_load_pct}%)</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.inrushTitle}</div>

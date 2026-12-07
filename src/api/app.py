@@ -43,6 +43,8 @@ class SimulationRequest(BaseModel):
     city_name: str = "Maringa, PR (BR)"
     tilt_deg: float = 23.0
     horizon: Literal["days", "weeks", "months", "years"] = "days"
+    monthly_kwh: float | None = None
+    eps_load_pct: float = 40.0
     tariff_mode: Literal["tou_br", "spot_eu", "tou_us_ca", "tou_cn", "tou_jp", "tou_au"] = "tou_br"
     currency_symbol: str = "R$"
     load_profile: Literal["residential", "commercial", "industrial"] = "residential"
@@ -104,7 +106,7 @@ def run_simulation(req: SimulationRequest):
     T = len(df)
     pv_kw = (df["ghi_wm2"].values / 1000.0) * req.pv_kwp * 0.80
     hours = df["timestamp"].dt.hour.values
-    load_kw = generate_load_profile(df["timestamp"], profile_type=req.load_profile, temp_c=df["temp_c"].values)
+    load_kw = generate_load_profile(df["timestamp"], profile_type=req.load_profile, temp_c=df["temp_c"].values, monthly_kwh=req.monthly_kwh)
     storm_alert = df["precip_prob"].values >= 75
 
     max_chg_arr, max_dis_arr, cell_temp = compute_bms_power_limits(
@@ -148,8 +150,21 @@ def run_simulation(req: SimulationRequest):
 
     base_import = np.maximum(0.0, load_kw - pv_kw)
     base_export = np.maximum(0.0, pv_kw - load_kw)
+    cost_pure_grid = float(np.sum(load_kw * buy_price))
     cost_no_bess = float(np.sum(base_import * buy_price - base_export * sell_price))
     cost_with_ems = float(np.sum(res["p_import_kw"] * buy_price - res["p_export_kw"] * sell_price))
+
+    imported_kwh = float(np.sum(res["p_import_kw"]))
+    exported_kwh = float(np.sum(res["p_export_kw"]))
+    net_credits_kwh = max(0.0, exported_kwh - imported_kwh)
+    credit_balance_value = net_credits_kwh * float(np.mean(sell_price))
+
+    eps_frac = np.clip(req.eps_load_pct / 100.0, 0.05, 1.0)
+    avg_eps_load_kw = float(np.mean(load_kw)) * eps_frac
+    usable_bess_kwh = req.bat_cap_kwh * 0.85 * 0.90
+    eps_autonomy_hours = round(usable_bess_kwh / max(avg_eps_load_kw, 0.1), 1)
+    effective_monthly_kwh = round(float(np.mean(load_kw)) * 730.0, 0)
+
     curtailed_kwh = float(np.sum(res["p_curtail_kw"]))
     neg_hours = int(np.sum(sell_price < 0))
     peak_grid_kw = float(np.max(res["p_import_kw"]))
@@ -171,16 +186,18 @@ def run_simulation(req: SimulationRequest):
         chart_df = pd.DataFrame({
             "label": axis_labels, "tooltip_label": tip_labels,
             "pv": np.round(res["pv_kw"], 2), "load": np.round(res["load_kw"], 2),
-            "discharge": np.round(res["p_discharge_kw"], 2), "grid_import": np.round(res["p_import_kw"], 2),
-            "curtail": np.round(res["p_curtail_kw"], 2), "soc": np.round(res["soc_kwh"], 2),
+            "charge": np.round(res["p_charge_kw"], 2), "discharge": np.round(res["p_discharge_kw"], 2),
+            "grid_import": np.round(res["p_import_kw"], 2), "curtail": np.round(res["p_curtail_kw"], 2),
+            "soc": np.round(res["soc_kwh"], 2),
         })
     elif req.horizon == "months":
         unit = "kWh/d"
         source_mode = "Historical Backtest • Nov/2025"
         res["day_key"] = [f"{ts.day:02d}\n{MONTH_EN[ts.month-1]}" for ts in res["timestamp"]]
         grp = res.groupby("day_key", sort=False).agg(
-            pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
-            grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
+            pv=("pv_kw", "sum"), load=("load_kw", "sum"), charge=("p_charge_kw", "sum"),
+            discharge=("p_discharge_kw", "sum"), grid_import=("p_import_kw", "sum"),
+            curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
         ).reset_index()
         chart_df = grp.rename(columns={"day_key": "label"}).round(2)
         chart_df["tooltip_label"] = [lbl.replace("\n", " ") + " 2025" for lbl in chart_df["label"]]
@@ -189,12 +206,13 @@ def run_simulation(req: SimulationRequest):
         source_mode = "Historical Backtest • Full Year 2025 (8,760h)"
         res["month_num"] = res["timestamp"].dt.month
         grp = res.groupby("month_num", sort=True).agg(
-            pv=("pv_kw", "sum"), load=("load_kw", "sum"), discharge=("p_discharge_kw", "sum"),
-            grid_import=("p_import_kw", "sum"), curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
+            pv=("pv_kw", "sum"), load=("load_kw", "sum"), charge=("p_charge_kw", "sum"),
+            discharge=("p_discharge_kw", "sum"), grid_import=("p_import_kw", "sum"),
+            curtail=("p_curtail_kw", "sum"), soc=("soc_kwh", "mean")
         ).reset_index()
         grp["label"] = [f"{MONTH_EN[m - 1]}\n2025" for m in grp["month_num"]]
         grp["tooltip_label"] = [f"{MONTH_EN[m - 1]} / 2025" for m in grp["month_num"]]
-        chart_df = grp[["label", "tooltip_label", "pv", "load", "discharge", "grid_import", "curtail", "soc"]].round(1)
+        chart_df = grp[["label", "tooltip_label", "pv", "load", "charge", "discharge", "grid_import", "curtail", "soc"]].round(1)
 
     return {
         "physics_check": physics,
@@ -209,13 +227,22 @@ def run_simulation(req: SimulationRequest):
             "negative_price_hours": neg_hours,
             "peak_grid_kw": round(peak_grid_kw, 2),
             "avg_bms_chg_kw": round(avg_bms_chg_kw, 2),
-            "nom_bms_chg_kw": nom_bms_chg_kw
+            "nom_bms_chg_kw": nom_bms_chg_kw,
+            "effective_monthly_kwh": effective_monthly_kwh,
+            "eps_load_pct": req.eps_load_pct,
+            "eps_autonomy_hours": eps_autonomy_hours
         },
         "kpis": {
+            "cost_pure_grid": round(cost_pure_grid, 2),
             "cost_without_bess": round(cost_no_bess, 2),
             "cost_with_ems": round(cost_with_ems, 2),
             "savings": round(cost_no_bess - cost_with_ems, 2),
-            "savings_pct": round(((cost_no_bess - cost_with_ems) / max(abs(cost_no_bess), 0.01)) * 100, 1)
+            "total_savings_vs_grid": round(cost_pure_grid - cost_with_ems, 2),
+            "savings_pct": round(((cost_no_bess - cost_with_ems) / max(abs(cost_no_bess), 0.01)) * 100, 1),
+            "imported_kwh": round(imported_kwh, 1),
+            "exported_kwh": round(exported_kwh, 1),
+            "net_credits_kwh": round(net_credits_kwh, 1),
+            "credit_balance_value": round(credit_balance_value, 2)
         },
         "dispatch": chart_df.to_dict(orient="records")
     }

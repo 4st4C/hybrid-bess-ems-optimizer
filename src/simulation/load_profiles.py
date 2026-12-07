@@ -1,7 +1,12 @@
 import numpy as np
 import pandas as pd
 
-def generate_load_profile(timestamps: pd.Series, profile_type: str = "residential", temp_c: np.ndarray = None) -> np.ndarray:
+def generate_load_profile(
+    timestamps: pd.Series,
+    profile_type: str = "residential",
+    temp_c: np.ndarray = None,
+    monthly_kwh: float | None = None
+) -> np.ndarray:
     ts = pd.to_datetime(timestamps)
     hours = ts.dt.hour.values
     dow = ts.dt.dayofweek.values  # 0=Seg .. 6=Dom
@@ -48,5 +53,13 @@ def generate_load_profile(timestamps: pd.Series, profile_type: str = "residentia
     for t in range(1, T):
         smooth_noise[t] = 0.65 * smooth_noise[t - 1] + white[t]
 
-    load = np.maximum(0.25, base * (1.0 + smooth_noise))
+    load = np.maximum(0.10, base * (1.0 + smooth_noise))
+
+    # Escala pela fatura media mensal real informada (kWh/mes)
+    if monthly_kwh is not None and monthly_kwh > 0 and T > 0:
+        target_avg_kw = float(monthly_kwh) / 730.0  # 365 dias * 24h / 12 meses = 730h/mes
+        current_avg_kw = float(np.mean(load))
+        if current_avg_kw > 0:
+            load = load * (target_avg_kw / current_avg_kw)
+
     return np.round(load, 3)
