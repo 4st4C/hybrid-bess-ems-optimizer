@@ -151,9 +151,12 @@ export default function App() {
     }
   };
 
+  const [wakingServer, setWakingServer] = useState(false);
+
   const simulate = async (targetHorizon: Horizon = horizon, targetTariff: TariffMode = tariffMode) => {
     if (loading) return;
     setLoading(true);
+    setWakingServer(false);
     const baseUrl = (import.meta.env.VITE_API_URL || "https://hybrid-bess-ems-optimizer.onrender.com").replace(/\/$/, "");
     const payload = JSON.stringify({
       lat, lon, city_name: cityName, tilt_deg: tiltDeg, horizon: targetHorizon, tariff_mode: targetTariff,
@@ -162,25 +165,34 @@ export default function App() {
       peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, sell_tariff: sellTariff, motors
     });
 
-    for (let attempt = 1; attempt <= 4; attempt++) {
+    // 1. Acorda a instancia Render via /health (ate 75s) antes de enviar o MILP
+    let serverReady = false;
+    for (let i = 0; i < 25; i++) {
       try {
-        const res = await fetch(`${baseUrl}/api/simulate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: payload
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setData(json);
-        setActiveHorizon(targetHorizon);
-        setSimulatedBloc(activeBloc);
-        setLoading(false);
-        return;
-      } catch {
-        if (attempt < 4) {
-          await new Promise(r => setTimeout(r, 8000));
-        } else {
-          alert("Server is waking up on Render Free Tier (~40s). Please click Run Simulation again.");
+        const h = await fetch(`${baseUrl}/health`);
+        if (h.ok) { serverReady = true; break; }
+      } catch {}
+      setWakingServer(true);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    setWakingServer(false);
+
+    if (serverReady) {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await fetch(`${baseUrl}/api/simulate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          setData(json);
+          setActiveHorizon(targetHorizon);
+          setSimulatedBloc(activeBloc);
+          break;
+        } catch {
+          if (attempt < 2) await new Promise(r => setTimeout(r, 3000));
         }
       }
     }
@@ -341,7 +353,7 @@ export default function App() {
             <div className="page-title">{t.pageTitle}</div>
             <div className="page-sub">
               {loading && <Loader2 size={14} className="spin" color="#60a5fa" />}
-              <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data ? `${(simulatedBloc ? t[`c_${simulatedBloc}`] : data.meta.city_name)} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
+              <span className={`smooth-block ${loading ? "updating" : ""}`}>{wakingServer ? "Waking cloud solver instance (~40s on free tier)..." : loading ? t.recalculating : data ? `${(simulatedBloc ? t[`c_${simulatedBloc}`] : data.meta.city_name)} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
             </div>
           </div>
           <div className="topbar-actions">
