@@ -9,7 +9,7 @@ import requests
 from src.simulation.inverter_physics import InductiveLoad, validate_inverter_transient
 from src.simulation.bms_thermal import compute_bms_power_limits
 from src.simulation.load_profiles import generate_load_profile
-from src.connectors.weather import fetch_solar_forecast
+from src.connectors.weather import fetch_solar_forecast, _generate_fallback_forecast
 from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
@@ -62,16 +62,21 @@ def fetch_weather_by_horizon(lat: float, lon: float, horizon: str, tilt: float) 
         "tilt": round(float(tilt), 1), "azimuth": azimuth,
         "timezone": "auto"
     }
-    resp = requests.get(url, params=params, timeout=20)
-    resp.raise_for_status()
-    hourly = resp.json()["hourly"]
-    precip = np.array(hourly["precipitation"], dtype=float)
-    df = pd.DataFrame({
-        "timestamp": pd.to_datetime(hourly["time"]),
-        "ghi_wm2": np.nan_to_num(hourly["global_tilted_irradiance"], nan=0.0),
-        "temp_c": np.nan_to_num(hourly["temperature_2m"], nan=25.0),
-        "precip_prob": np.where(precip > 3.0, 85.0, 10.0)
-    })
+    try:
+        resp = requests.get(url, params=params, timeout=20)
+        resp.raise_for_status()
+        hourly = resp.json()["hourly"]
+        precip = np.array(hourly["precipitation"], dtype=float)
+        df = pd.DataFrame({
+            "timestamp": pd.to_datetime(hourly["time"]),
+            "ghi_wm2": np.nan_to_num(hourly["global_tilted_irradiance"], nan=0.0),
+            "temp_c": np.nan_to_num(hourly["temperature_2m"], nan=25.0),
+            "precip_prob": np.where(precip > 3.0, 85.0, 10.0)
+        })
+    except Exception:
+        days_fb = 30 if horizon == "months" else 365
+        df = _generate_fallback_forecast(lat=lat, days=days_fb, tilt=tilt)
+        df["timestamp"] = pd.date_range(start=start_date, periods=len(df), freq="h")
     df.to_pickle(cache_path)
     return df
 
