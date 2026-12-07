@@ -14,7 +14,19 @@ from src.connectors.spot_market import fetch_european_spot_prices
 from src.optimizer.milp_dispatch import optimize_bess_dispatch
 
 app = FastAPI(title="Hybrid BESS EMS Optimizer API", version="4.2.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://hybrid-bess-ems-optimizer.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8080",
+        "*"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 CACHE_DIR = "data/cache"
