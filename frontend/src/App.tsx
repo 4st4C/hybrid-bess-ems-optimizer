@@ -154,20 +154,36 @@ export default function App() {
   const simulate = async (targetHorizon: Horizon = horizon, targetTariff: TariffMode = tariffMode) => {
     if (loading) return;
     setLoading(true);
-    try {
-      const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
-      const res = await fetch(`${baseUrl}/api/simulate`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lat, lon, city_name: cityName, tilt_deg: tiltDeg, horizon: targetHorizon, tariff_mode: targetTariff,
-          currency_symbol: currencySymbol, load_profile: loadProfile, pv_kwp: pvKwp,
-          bat_cap_kwh: batKwh, inverter_kva: invKva, contracted_demand_kw: contractedDemand,
-          peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, sell_tariff: sellTariff, motors
-        })
-      });
-      const json = await res.json();
-      setData(json); setActiveHorizon(targetHorizon); setSimulatedBloc(activeBloc);
-    } catch { alert("API connection error (verify uvicorn on port 8000)"); }
+    const baseUrl = (import.meta.env.VITE_API_URL || "https://hybrid-bess-ems-optimizer.onrender.com").replace(/\/$/, "");
+    const payload = JSON.stringify({
+      lat, lon, city_name: cityName, tilt_deg: tiltDeg, horizon: targetHorizon, tariff_mode: targetTariff,
+      currency_symbol: currencySymbol, load_profile: loadProfile, pv_kwp: pvKwp,
+      bat_cap_kwh: batKwh, inverter_kva: invKva, contracted_demand_kw: contractedDemand,
+      peak_tariff: peakTariff, offpeak_tariff: offpeakTariff, sell_tariff: sellTariff, motors
+    });
+
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        const res = await fetch(`${baseUrl}/api/simulate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        setData(json);
+        setActiveHorizon(targetHorizon);
+        setSimulatedBloc(activeBloc);
+        setLoading(false);
+        return;
+      } catch {
+        if (attempt < 4) {
+          await new Promise(r => setTimeout(r, 8000));
+        } else {
+          alert("Server is waking up on Render Free Tier (~40s). Please click Run Simulation again.");
+        }
+      }
+    }
     setLoading(false);
   };
 
