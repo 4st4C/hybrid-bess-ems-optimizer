@@ -104,7 +104,7 @@ def run_simulation(req: SimulationRequest):
     T = len(df)
     pv_kw = (df["ghi_wm2"].values / 1000.0) * req.pv_kwp * 0.80
     hours = df["timestamp"].dt.hour.values
-    load_kw = generate_load_profile(df["timestamp"], profile_type=req.load_profile)
+    load_kw = generate_load_profile(df["timestamp"], profile_type=req.load_profile, temp_c=df["temp_c"].values)
     storm_alert = df["precip_prob"].values >= 75
 
     max_chg_arr, max_dis_arr, cell_temp = compute_bms_power_limits(

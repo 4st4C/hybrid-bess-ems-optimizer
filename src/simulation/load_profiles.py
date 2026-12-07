@@ -1,51 +1,52 @@
 import numpy as np
 import pandas as pd
 
-def generate_load_profile(
-    timestamps: pd.Series | pd.DatetimeIndex,
-    profile_type: str = "residential",
-    seed: int = 42
-) -> np.ndarray:
-    """
-    Gera curva horária realista de demanda elétrica (kW) com sazonalidade diária,
-    efeito de fim de semana e variabilidade estocástica controlada.
-    """
-    dt_index = pd.DatetimeIndex(timestamps)
-    hours = dt_index.hour.values
-    dow = dt_index.day_of_week.values  # 0=Seg ... 6=Dom
-    n = len(dt_index)
+def generate_load_profile(timestamps: pd.Series, profile_type: str = "residential", temp_c: np.ndarray = None) -> np.ndarray:
+    ts = pd.to_datetime(timestamps)
+    hours = ts.dt.hour.values
+    dow = ts.dt.dayofweek.values  # 0=Seg .. 6=Dom
+    is_weekend = (dow >= 5).astype(float)
+    T = len(ts)
+
+    seed = int(ts.iloc[0].value % (2**31)) if T > 0 else 42
     rng = np.random.default_rng(seed)
 
-    if profile_type == "commercial":
-        hourly_curve = np.array([
-            1.1, 1.0, 1.0, 1.0, 1.1, 1.4,
-            2.2, 4.5, 6.2, 6.8, 7.0, 6.5,
-            5.8, 6.7, 6.9, 6.4, 5.5, 3.8,
-            2.4, 1.8, 1.4, 1.2, 1.1, 1.1
-        ])
-        base = hourly_curve[hours]
-        weekend_factor = np.where(dow >= 5, 0.35, 1.0)
-        noise = rng.normal(1.0, 0.06, size=n)
-    elif profile_type == "industrial":
-        hourly_curve = np.array([
-            2.5, 2.4, 2.4, 2.5, 2.8, 4.2,
-            7.8, 8.6, 8.9, 9.0, 8.8, 7.6,
-            8.2, 8.7, 8.8, 8.5, 8.0, 7.2,
-            6.5, 5.8, 4.5, 3.4, 2.8, 2.6
-        ])
-        base = hourly_curve[hours]
-        weekend_factor = np.where(dow == 6, 0.40, np.where(dow == 5, 0.75, 1.0))
-        noise = rng.normal(1.0, 0.05, size=n)
-    else:  # residential
-        hourly_curve = np.array([
-            0.9, 0.8, 0.8, 0.8, 0.9, 1.2,
-            2.1, 2.6, 1.9, 1.4, 1.3, 1.5,
-            1.8, 1.5, 1.3, 1.4, 1.7, 2.5,
-            3.7, 4.1, 3.9, 3.2, 2.1, 1.3
-        ])
-        base = hourly_curve[hours]
-        weekend_factor = np.where(dow >= 5, 1.12, 1.0)
-        noise = rng.normal(1.0, 0.08, size=n)
+    res_base = np.array([
+        0.85, 0.72, 0.65, 0.62, 0.65, 0.85,
+        1.35, 1.85, 1.55, 1.20, 1.10, 1.30,
+        1.65, 1.40, 1.25, 1.30, 1.60, 2.25,
+        3.40, 3.85, 3.60, 2.95, 2.10, 1.30
+    ])
+    com_base = np.array([
+        1.10, 1.05, 1.00, 1.00, 1.05, 1.30,
+        2.10, 3.80, 5.40, 6.20, 6.50, 6.30,
+        5.80, 6.40, 6.60, 6.30, 5.50, 4.20,
+        2.80, 2.10, 1.70, 1.45, 1.25, 1.15
+    ])
+    ind_base = np.array([
+        3.20, 3.10, 3.10, 3.15, 3.40, 4.50,
+        6.80, 8.90, 9.50, 9.80, 9.60, 8.40,
+        8.20, 9.60, 9.90, 9.70, 8.80, 6.50,
+        5.20, 4.60, 4.20, 3.80, 3.50, 3.30
+    ])
 
-    load_kw = np.maximum(0.3, base * weekend_factor * noise)
-    return np.round(load_kw, 3)
+    if profile_type == "commercial":
+        base = com_base[hours] * np.where(is_weekend > 0, 0.42, 1.0)
+    elif profile_type == "industrial":
+        base = ind_base[hours] * np.where(dow == 6, 0.35, np.where(dow == 5, 0.68, 1.0))
+    else:
+        wknd_boost = np.where((is_weekend > 0) & (hours >= 9) & (hours <= 17), 1.22, 1.0)
+        base = res_base[hours] * wknd_boost
+
+    if temp_c is not None and len(temp_c) == T:
+        cooling_gain = np.maximum(0.0, temp_c - 25.0) * 0.032
+        heating_gain = np.maximum(0.0, 10.0 - temp_c) * 0.020
+        base = base * (1.0 + cooling_gain + heating_gain)
+
+    white = rng.normal(0.0, 0.05, size=T)
+    smooth_noise = np.zeros(T)
+    for t in range(1, T):
+        smooth_noise[t] = 0.65 * smooth_noise[t - 1] + white[t]
+
+    load = np.maximum(0.25, base * (1.0 + smooth_noise))
+    return np.round(load, 3)
