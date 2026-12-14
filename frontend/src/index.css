@@ -3,7 +3,8 @@ html, body, #root {
   min-height: 100vh;
   margin: 0;
   padding: 0;
-  background-color: #09121A;
-  color: #E2E8F0;
+  background-color: #111113;
+  color: #F4F4F5;
   text-align: left;
+  color-scheme: dark;
 }
