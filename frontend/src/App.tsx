@@ -12,11 +12,11 @@ type LoadProfile = "residential" | "commercial" | "industrial";
 type SeriesKey = "pv" | "load" | "charge" | "discharge" | "grid_import" | "curtail";
 
 const SERIES_KEYS: { key: SeriesKey; color: string }[] = [
-  { key: "pv", color: "#fbbf24" },
-  { key: "load", color: "#f87171" },
+  { key: "pv", color: "#D97706" },
+  { key: "load", color: "#DC2626" },
   { key: "discharge", color: "#059669" },
   { key: "grid_import", color: "#1d4ed8" },
-  { key: "curtail", color: "#c084fc" }
+  { key: "curtail", color: "#7C3AED" }
 ];
 
 function AnimatedNumber({ value, prefix = "", suffix = "", decimals = 2, duration = 550 }: { value: number; prefix?: string; suffix?: string; decimals?: number; duration?: number }) {
@@ -45,7 +45,7 @@ const TwoLineTick = ({ x, y, payload }: any) => {
   const parts = String(payload.value).split("\n");
   return (
     <g transform={`translate(${x},${y})`}>
-      <text x={0} y={0} dy={14} textAnchor="middle" fill="#cbd5e1" fontSize={11} fontWeight={600}>{parts[0]}</text>
+      <text x={0} y={0} dy={14} textAnchor="middle" fill="#334155" fontSize={11} fontWeight={600}>{parts[0]}</text>
       {parts[1] && <text x={0} y={0} dy={28} textAnchor="middle" fill="#64748b" fontSize={10}>{parts[1]}</text>}
     </g>
   );
@@ -229,12 +229,12 @@ export default function App() {
         <div>
           <div className="section-title">{t.quickScenarios}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("br")}>{t.b_br}</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("us")}>{t.b_us}</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("eu")}>{t.b_eu}</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("cn")}>{t.b_cn}</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("jp")}>{t.b_jp}</button>
-            <button disabled={loading} className="preset-btn" onClick={() => applyPreset("au")}>{t.b_au}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "br" ? "active" : ""}`} onClick={() => applyPreset("br")}>{t.b_br}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "us" ? "active" : ""}`} onClick={() => applyPreset("us")}>{t.b_us}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "eu" ? "active" : ""}`} onClick={() => applyPreset("eu")}>{t.b_eu}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "cn" ? "active" : ""}`} onClick={() => applyPreset("cn")}>{t.b_cn}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "jp" ? "active" : ""}`} onClick={() => applyPreset("jp")}>{t.b_jp}</button>
+            <button disabled={loading} className={`preset-btn ${activeBloc === "au" ? "active" : ""}`} onClick={() => applyPreset("au")}>{t.b_au}</button>
           </div>
         </div>
         <div>
@@ -248,7 +248,7 @@ export default function App() {
             {geoResults.length > 0 && (
               <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50, background: "#162B3A", border: "1px solid #CBD5E1", borderRadius: 8, marginTop: 4, maxHeight: 190, overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.5)" }}>
                 {geoResults.map(g => (
-                  <div key={g.id} onClick={() => selectCity(g)} style={{ padding: "8px 10px", fontSize: "0.8rem", cursor: "pointer", borderBottom: "1px solid #F1F5F9" }}>
+                  <div key={g.id} onClick={() => selectCity(g)} style={{ padding: "8px 10px", fontSize: "0.8rem", cursor: "pointer", borderBottom: "1px solid #264257", color: "#F8FAFC" }}>
                     <strong>{g.name}</strong>{g.admin1 ? `, ${g.admin1}` : ""} • <span style={{ color: "#1d4ed8" }}>{g.country}</span>
                     <div style={{ fontSize: "0.7rem", color: "#64748b" }}>{g.latitude.toFixed(2)}, {g.longitude.toFixed(2)}</div>
                   </div>
@@ -421,15 +421,15 @@ export default function App() {
               <ResponsiveContainer width="100%" height={340}>
                 {chartType === "line" ? (
                   <LineChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_KEYS.map(s => visible[s.key] && <Line key={s.key} type="monotone" dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} stroke={s.color} dot={activeHorizon === "years"} strokeWidth={2.2} animationDuration={600} />)}
                   </LineChart>
                 ) : (
                   <BarChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_KEYS.map(s => visible[s.key] && <Bar key={s.key} dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} fill={s.color} radius={[4, 4, 0, 0]} animationDuration={600} />)}
                   </BarChart>
@@ -445,8 +445,8 @@ export default function App() {
               </div>
               <ResponsiveContainer width="100%" height={250}>
                 <AreaChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                  <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94a3b8", fontSize: 12 }} axisLine={false} tickLine={false} unit=" kWh" width={78} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit=" kWh" width={78} />
                   <Tooltip {...tooltipProps} />
                   <Area type="monotone" dataKey="soc" name="SOC (kWh)" stroke="#1d4ed8" fill="#2563eb" fillOpacity={0.22} strokeWidth={2} animationDuration={600} />
                 </AreaChart>
