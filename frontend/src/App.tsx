@@ -12,11 +12,11 @@ type LoadProfile = "residential" | "commercial" | "industrial";
 type SeriesKey = "pv" | "load" | "charge" | "discharge" | "grid_import" | "curtail";
 
 const SERIES_KEYS: { key: SeriesKey; color: string }[] = [
-  { key: "pv", color: "#D97706" },
-  { key: "load", color: "#DC2626" },
-  { key: "discharge", color: "#059669" },
-  { key: "grid_import", color: "#1d4ed8" },
-  { key: "curtail", color: "#7C3AED" }
+  { key: "pv", color: "#FBBF24" },
+  { key: "load", color: "#F87171" },
+  { key: "discharge", color: "#34D399" },
+  { key: "grid_import", color: "#38BDF8" },
+  { key: "curtail", color: "#A78BFA" }
 ];
 
 function AnimatedNumber({ value, prefix = "", suffix = "", decimals = 2, duration = 550 }: { value: number; prefix?: string; suffix?: string; decimals?: number; duration?: number }) {
@@ -45,8 +45,8 @@ const TwoLineTick = ({ x, y, payload }: any) => {
   const parts = String(payload.value).split("\n");
   return (
     <g transform={`translate(${x},${y})`}>
-      <text x={0} y={0} dy={14} textAnchor="middle" fill="#334155" fontSize={11} fontWeight={600}>{parts[0]}</text>
-      {parts[1] && <text x={0} y={0} dy={28} textAnchor="middle" fill="#64748b" fontSize={10}>{parts[1]}</text>}
+      <text x={0} y={0} dy={14} textAnchor="middle" fill="#CBD5E1" fontSize={11} fontWeight={600}>{parts[0]}</text>
+      {parts[1] && <text x={0} y={0} dy={28} textAnchor="middle" fill="#94A3B8" fontSize={10}>{parts[1]}</text>}
     </g>
   );
 };
@@ -203,12 +203,12 @@ export default function App() {
   const isIsolated = Object.values(visible).filter(Boolean).length === 1;
 
   const xAxisProps = {
-    dataKey: "label", stroke: "#64748b", tick: <TwoLineTick />, tickLine: { stroke: "#CBD5E1" }, axisLine: { stroke: "#CBD5E1" }, height: 44,
+    dataKey: "label", stroke: "#64748b", tick: <TwoLineTick />, tickLine: { stroke: "#1E293B" }, axisLine: { stroke: "#1E293B" }, height: 44,
     interval: activeHorizon === "years" ? 0 : ("preserveStartEnd" as const),
     minTickGap: activeHorizon === "years" ? 8 : activeHorizon === "days" ? 18 : 44
   };
   const tooltipProps = {
-    contentStyle: { background: "#162B3A", border: "1px solid #CBD5E1", borderRadius: 10, padding: "10px 14px", color: "#f8fafc", fontSize: 13 },
+    contentStyle: { background: "#0D1821", border: "1px solid #334155", borderRadius: 10, padding: "10px 14px", color: "#f8fafc", fontSize: 13 },
     labelFormatter: (_: any, payload: any) => payload?.[0]?.payload?.tooltip_label || ""
   };
   const activeCurrency = data?.meta?.currency || currencySymbol;
@@ -240,16 +240,16 @@ export default function App() {
         <div>
           <div className="section-title">{t.plantAndLoad}</div>
           <div className="field" style={{ position: "relative" }}>
-            <label>{t.searchCity}: <strong style={{ color: "#1d4ed8" }}>{cityName}</strong></label>
+            <label>{t.searchCity}: <strong style={{ color: "#2DD4BF" }}>{cityName}</strong></label>
             <div style={{ position: "relative" }}>
               <input type="text" placeholder={t.cityPlaceholder} value={cityQuery} onChange={e => searchCities(e.target.value)} />
               <Search size={14} color="#64748b" style={{ position: "absolute", right: 10, top: 11 }} />
             </div>
             {geoResults.length > 0 && (
-              <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50, background: "#162B3A", border: "1px solid #CBD5E1", borderRadius: 8, marginTop: 4, maxHeight: 190, overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.5)" }}>
+              <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50, background: "#0D1821", border: "1px solid #334155", borderRadius: 8, marginTop: 4, maxHeight: 190, overflowY: "auto", boxShadow: "0 10px 25px rgba(0,0,0,0.5)" }}>
                 {geoResults.map(g => (
-                  <div key={g.id} onClick={() => selectCity(g)} style={{ padding: "8px 10px", fontSize: "0.8rem", cursor: "pointer", borderBottom: "1px solid #264257", color: "#F8FAFC" }}>
-                    <strong>{g.name}</strong>{g.admin1 ? `, ${g.admin1}` : ""} • <span style={{ color: "#1d4ed8" }}>{g.country}</span>
+                  <div key={g.id} onClick={() => selectCity(g)} style={{ padding: "8px 10px", fontSize: "0.8rem", cursor: "pointer", borderBottom: "1px solid #1E293B", color: "#F8FAFC" }}>
+                    <strong>{g.name}</strong>{g.admin1 ? `, ${g.admin1}` : ""} • <span style={{ color: "#2DD4BF" }}>{g.country}</span>
                     <div style={{ fontSize: "0.7rem", color: "#64748b" }}>{g.latitude.toFixed(2)}, {g.longitude.toFixed(2)}</div>
                   </div>
                 ))}
@@ -347,7 +347,7 @@ export default function App() {
           <div className="topbar-info">
             <div className="page-title">{t.pageTitle}</div>
             <div className="page-sub">
-              {loading && <Loader2 size={14} className="spin" color="#1d4ed8" />}
+              {loading && <Loader2 size={14} className="spin" color="#2DD4BF" />}
               <span className={`smooth-block ${loading ? "updating" : ""}`}>{loading ? t.recalculating : data ? `${(simulatedBloc ? t[`c_${simulatedBloc}`] : data.meta.city_name)} • ${t[`src_${activeHorizon}`]} • ${t[tariffMode === "spot_eu" ? "r_eu" : tariffMode === "tou_us_ca" ? "r_us" : tariffMode === "tou_cn" ? "r_cn" : tariffMode === "tou_jp" ? "r_jp" : tariffMode === "tou_au" ? "r_au" : "r_br"]}` : ""}</span>
             </div>
           </div>
@@ -384,7 +384,7 @@ export default function App() {
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.creditsTitle}</div>
-                <div className="kpi-val" style={{ color: "#0f766e" }}><AnimatedNumber value={data.kpis.net_credits_kwh} suffix=" kWh" decimals={1} /></div>
+                <div className="kpi-val" style={{ color: "#2DD4BF" }}><AnimatedNumber value={data.kpis.net_credits_kwh} suffix=" kWh" decimals={1} /></div>
                 <div className="kpi-sub">{t.creditsLbl}: {activeCurrency} {data.kpis.credit_balance_value} • {t.epsAutonomy}: <strong>{data.meta.eps_autonomy_hours}h</strong> ({data.meta.eps_load_pct}%)</div>
               </div>
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
@@ -421,15 +421,15 @@ export default function App() {
               <ResponsiveContainer width="100%" height={340}>
                 {chartType === "line" ? (
                   <LineChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
+                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94A3B8", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_KEYS.map(s => visible[s.key] && <Line key={s.key} type="monotone" dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} stroke={s.color} dot={activeHorizon === "years"} strokeWidth={2.2} animationDuration={600} />)}
                   </LineChart>
                 ) : (
                   <BarChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
+                    <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94A3B8", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_KEYS.map(s => visible[s.key] && <Bar key={s.key} dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} fill={s.color} radius={[4, 4, 0, 0]} animationDuration={600} />)}
                   </BarChart>
@@ -439,16 +439,16 @@ export default function App() {
             <div className={`card smooth-block ${loading ? "updating" : ""}`}>
               <div className="chart-header" style={{ marginBottom: 14 }}>
                 <div>
-                  <div className="chart-title" style={{ display: "flex", alignItems: "center", gap: 8 }}><BatteryCharging size={18} color="#1d4ed8" /> {t.socTitle}</div>
+                  <div className="chart-title" style={{ display: "flex", alignItems: "center", gap: 8 }}><BatteryCharging size={18} color="#2DD4BF" /> {t.socTitle}</div>
                   <div className="kpi-sub">{t.socSub}</div>
                 </div>
               </div>
               <ResponsiveContainer width="100%" height={250}>
                 <AreaChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#475569", fontSize: 12 }} axisLine={false} tickLine={false} unit=" kWh" width={78} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
+                  <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#94A3B8", fontSize: 12 }} axisLine={false} tickLine={false} unit=" kWh" width={78} />
                   <Tooltip {...tooltipProps} />
-                  <Area type="monotone" dataKey="soc" name="SOC (kWh)" stroke="#1d4ed8" fill="#2563eb" fillOpacity={0.22} strokeWidth={2} animationDuration={600} />
+                  <Area type="monotone" dataKey="soc" name="SOC (kWh)" stroke="#2DD4BF" fill="#14B8A6" fillOpacity={0.22} strokeWidth={2} animationDuration={600} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
