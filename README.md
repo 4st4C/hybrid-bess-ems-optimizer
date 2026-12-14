@@ -65,12 +65,12 @@ flowchart LR
 * **Sparse MILP Dispatch Engine (`< 150 ms` for `8,760h`):** Formulates multi-horizon (`3d`, `14d`, `30d`, `365d`) energy dispatch using `scipy.sparse.csc_matrix` and HiGHS, solving full-year hourly optimization in a single pass.
 * **Global Geocoding & Plane-of-Array (`GTI`) Solar Transposition:** Queries worldwide locations via `Open-Meteo Geocoding API` and computes tilted irradiance (`global_tilted_irradiance`) with hemisphere-aware azimuth alignment and adjustable tilt ($0^\circ\text{–}60^\circ$).
 * **6 Global Power Blocs & Market Regimes:**
-  * **Brazil (`BR`):** White Tariff ToU ($\text{R\$}$, peak `18h–21h`).
-  * **USA — California (`US-CA`):** CAISO / NEM 3.0 ($\text{US\$}$, evening peak `16h–21h` & reduced midday export).
+  * **Brazil (`BR`):** White Tariff ToU (`R$`, peak `18h–21h`).
+  * **USA — California (`US-CA`):** CAISO / NEM 3.0 (`US$`, evening peak `16h–21h` & reduced midday export).
   * **Europe (`EU`):** Real Day-Ahead EPEX SPOT / SMARD (€) with negative-price BESS charging and active PV curtailment ($P_{\text{curtail}}$).
   * **China (`CN`):** State Grid C&I ToU ($\text{CN¥}$, dual peak windows + overnight valley).
   * **Japan (`JP`):** TEPCO / METI ToU ($\text{JP¥}$, daytime block + overnight valley).
-  * **Australia (`AU`):** NEM Solar Sponge ($\text{A\$}$, ultra-low midday solar tariff + evening peak).
+  * **Australia (`AU`):** NEM Solar Sponge (`A$`, ultra-low midday solar tariff + evening peak).
 * **Electrochemical BMS Thermal Derating:** Dynamically constrains hourly charge/discharge C-rates from ambient temperature telemetry to prevent lithium plating below $12\,^\circ\text{C}$ and thermal degradation above $38\,^\circ\text{C}$.
 * **C&I Peak Shaving & Inductive Motor Inrush Validation:** Enforces contracted grid demand caps ($P_{\text{contract}}$) and validates transient apparent power ($S_{\text{inrush}}$) across DOL ($7.0\times$), Star-Delta ($2.33\times$), Soft-Starter ($2.5\times$), and VFD ($1.2\times$) topologies.
 * **Accounting, Autonomy & Localization:** Monthly $\text{kWh}$ scaling, EPS backup autonomy modeling, full 7-language internationalization (`PT`, `EN`, `ES`, `DE`, `FR`, `ZH`, `JA`), and semicolon-delimited CSV reporting.
