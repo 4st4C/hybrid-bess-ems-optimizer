@@ -373,15 +373,15 @@ input[type="number"] {
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .card {
   background: #18181B;
   border: 1px solid #27272A;
-  border-radius: 16px;
-  padding: 22px 24px;
+  border-radius: 14px;
+  padding: 18px 18px;
   text-align: left;
 }
 
@@ -398,9 +398,9 @@ input[type="number"] {
 }
 
 .kpi-val {
-  font-size: 1.65rem;
+  font-size: 1.42rem;
   font-weight: 700;
-  margin-top: 8px;
+  margin-top: 7px;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   color: #FAFAFA;
@@ -418,7 +418,7 @@ input[type="number"] {
 }
 
 .ok {
-  color: #34D399;
+  color: #FBBF24;
 }
 
 .warn {
@@ -509,7 +509,13 @@ input[type="number"] {
   margin-bottom: 0;
 }
 
-@media (max-width: 1150px) {
+@media (max-width: 1360px) {
+  .kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 1050px) {
   .layout {
     grid-template-columns: 1fr;
   }

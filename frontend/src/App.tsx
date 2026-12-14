@@ -13,10 +13,10 @@ type SeriesKey = "pv" | "load" | "charge" | "discharge" | "grid_import" | "curta
 
 const SERIES_KEYS: { key: SeriesKey; color: string }[] = [
   { key: "pv", color: "#FBBF24" },
-  { key: "load", color: "#F87171" },
-  { key: "discharge", color: "#34D399" },
-  { key: "grid_import", color: "#E4E4E7" },
-  { key: "curtail", color: "#A78BFA" }
+  { key: "load", color: "#FB7185" },
+  { key: "discharge", color: "#F4F4F5" },
+  { key: "grid_import", color: "#F97316" },
+  { key: "curtail", color: "#C084FC" }
 ];
 
 function AnimatedNumber({ value, prefix = "", suffix = "", decimals = 2, duration = 550 }: { value: number; prefix?: string; suffix?: string; decimals?: number; duration?: number }) {
@@ -275,15 +275,15 @@ export default function App() {
               <input type="number" min="5" max="100" step="5" value={epsLoadPct} onChange={e => setEpsLoadPct(+e.target.value)} />
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, alignItems: "end" }}>
+          <div className="grid-2">
             <div className="field"><label>{t.pvKwp}</label><input type="number" step="0.5" value={pvKwp} onChange={e => setPvKwp(+e.target.value)} /></div>
             <div className="field"><label>{t.tiltDeg} ({lat < 0 ? "N" : "S"})</label><input type="number" min="0" max="60" step="1" value={tiltDeg} onChange={e => setTiltDeg(+e.target.value)} /></div>
-            <div className="field"><label>{t.invKva}</label><input type="number" step="1" value={invKva} onChange={e => setInvKva(+e.target.value)} /></div>
           </div>
           <div className="grid-2">
+            <div className="field"><label>{t.invKva}</label><input type="number" step="1" value={invKva} onChange={e => setInvKva(+e.target.value)} /></div>
             <div className="field"><label>{t.batKwh}</label><input type="number" step="1.28" value={batKwh} onChange={e => setBatKwh(+e.target.value)} /></div>
-            <div className="field"><label>{t.gridCap}</label><input type="number" step="0.5" value={contractedDemand} onChange={e => setContractedDemand(+e.target.value)} /></div>
           </div>
+          <div className="field"><label>{t.gridCap}</label><input type="number" step="0.5" value={contractedDemand} onChange={e => setContractedDemand(+e.target.value)} /></div>
         </div>
         <div>
           <div className="section-title">{t.tariffModel}</div>
@@ -366,7 +366,7 @@ export default function App() {
         </div>
         {data && (
           <>
-            <div className="kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
+            <div className="kpis">
               <div className={`card smooth-block ${loading ? "updating" : ""}`}>
                 <div className="kpi-label">{t.costNoBess}</div>
                 <div className="kpi-val"><AnimatedNumber value={data.kpis.cost_without_bess} prefix={`${activeCurrency} `} /></div>
@@ -421,14 +421,14 @@ export default function App() {
               <ResponsiveContainer width="100%" height={340}>
                 {chartType === "line" ? (
                   <LineChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#2E2E36" vertical={false} />
                     <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#A1A1AA", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
-                    {SERIES_KEYS.map(s => visible[s.key] && <Line key={s.key} type="monotone" dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} stroke={s.color} dot={activeHorizon === "years"} strokeWidth={2.2} animationDuration={600} />)}
+                    {SERIES_KEYS.map(s => visible[s.key] && <Line key={s.key} type="monotone" dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} stroke={s.color} dot={activeHorizon === "years"} strokeWidth={2.6} animationDuration={600} />)}
                   </LineChart>
                 ) : (
                   <BarChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#2E2E36" vertical={false} />
                     <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#A1A1AA", fontSize: 12 }} axisLine={false} tickLine={false} unit={` ${data.meta.unit}`} width={98} />
                     <Tooltip {...tooltipProps} />
                     {SERIES_KEYS.map(s => visible[s.key] && <Bar key={s.key} dataKey={s.key} name={`${t[`s_${s.key}`]} (${data.meta.unit})`} fill={s.color} radius={[4, 4, 0, 0]} animationDuration={600} />)}
@@ -445,10 +445,10 @@ export default function App() {
               </div>
               <ResponsiveContainer width="100%" height={250}>
                 <AreaChart data={data.dispatch} margin={{ top: 10, right: 24, left: 10, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272A" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#2E2E36" vertical={false} />
                   <XAxis {...xAxisProps} /><YAxis stroke="#64748b" tick={{ fill: "#A1A1AA", fontSize: 12 }} axisLine={false} tickLine={false} unit=" kWh" width={78} />
                   <Tooltip {...tooltipProps} />
-                  <Area type="monotone" dataKey="soc" name="SOC (kWh)" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.22} strokeWidth={2} animationDuration={600} />
+                  <Area type="monotone" dataKey="soc" name="SOC (kWh)" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.18} strokeWidth={2.5} animationDuration={600} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
